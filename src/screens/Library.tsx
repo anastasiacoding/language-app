@@ -8,6 +8,8 @@ import { FEEDBACK_URL } from "./About";
 import { minutesToday } from "../lib/stats";
 import { loadActivity, streakFrom, type ActivityRow } from "../lib/activity";
 import { RateCard } from "../components/Rate";
+import { track } from "../lib/analytics";
+import { STARTERS, type Starter } from "../data/starters";
 
 function greeting() {
   const h = new Date().getHours();
@@ -21,6 +23,39 @@ export default function Library() {
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const nav = useNavigate();
   const [toDelete, setToDelete] = useState<TextRow | null>(null);
+
+  const [adding, setAdding] = useState("");
+  const addStarter = async (st: Starter) => {
+    if (adding) return;
+    setAdding(st.title);
+    const { data: u } = await supabase.auth.getUser();
+    const { data, error } = await supabase.from("texts").insert({ user_id: u.user!.id, title: st.title, source: st.source, content: st.content }).select("id").single();
+    setAdding("");
+    if (error) return alert("Couldn’t add the text: " + error.message);
+    track("add_starter", "home", st.title);
+    nav(`/session/${data.id}`);
+  };
+
+  /** Ready-made French classics the user hasn't added yet. */
+  const Classics = ({ texts, onAdd, first }: { texts: TextRow[]; onAdd: (s: Starter) => void; first?: boolean }) => {
+    const left = STARTERS.filter((st) => !texts.some((t) => t.title === st.title));
+    if (!left.length) return null;
+    return (
+      <>
+        <span className="label">{first ? "Start with a French classic" : "French classics"}</span>
+        {left.map((st) => (
+          <button key={st.title} className="card" style={{ textAlign: "left", cursor: "pointer", gap: 6 }} onClick={() => onAdd(st)} disabled={!!adding}>
+            <div className="row between" style={{ gap: 8 }}>
+              <b lang="fr" style={{ fontSize: 16 }}>{st.title}</b>
+              <span className="chip">{adding === st.title ? "Adding…" : "Free"}</span>
+            </div>
+            <span className="small muted">{st.blurb}</span>
+            <span className="xs muted">La Fontaine, 1668 · {st.content.split(/\s+/).length} words</span>
+          </button>
+        ))}
+      </>
+    );
+  };
 
   const remove = async () => {
     if (!toDelete) return;
@@ -66,10 +101,10 @@ export default function Library() {
       {texts === null ? (
         <div className="row" style={{ justifyContent: "center", padding: 30 }}><Spinner /></div>
       ) : texts.length === 0 ? (
-        <div className="card tint stack">
-          <h3>Add your first text</h3>
-          <p className="small">Take a photo of a page, paste a passage, or bring a link from fr.wikisource.org. Short public-domain texts work best: fables, tales, classic novels.</p>
-        </div>
+        <>
+          <Classics texts={texts} onAdd={addStarter} first />
+          <p className="small muted" style={{ margin: 0 }}>Or add your own: take a photo of a page, paste a passage, or bring a link from fr.wikisource.org.</p>
+        </>
       ) : (
         <>
           <span className="label">Continue</span>
@@ -106,6 +141,7 @@ export default function Library() {
           })}
         </>
       )}
+      {texts && texts.length > 0 && <Classics texts={texts} onAdd={addStarter} />}
       <RateCard activeDays={new Set(activity.map((a) => a.day)).size} where="home" />
       <p className="small center" style={{ marginTop: "auto", padding: "18px 0 4px", color: "var(--muted)" }}>
         <Link to="/about" style={{ color: "var(--muted)" }}>About the app</Link>
