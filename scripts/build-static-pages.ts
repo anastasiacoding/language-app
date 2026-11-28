@@ -65,7 +65,7 @@ ${opts.jsonld.map((j) => `<script type="application/ld+json">${JSON.stringify(j)
 </head>
 <body>
 <main>
-<header><a href="/"><img src="/icon.svg" alt="" />French Lion</a></header>
+<header><a href="/"><img src="/app-icon.svg" alt="" />French Lion</a></header>
 <nav class="menu" aria-label="Main">${MENU.map(([href, label]) => `<a href="${href}"${opts.path.startsWith(href) && href !== "/" ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav>
 ${opts.body}
 <footer>French Lion is a free app to practice French: read texts aloud, translate and retell them, and drill grammar from A1 to B2. No ads. <a href="/">Open the app</a> · <a href="/read-french-aloud/">Read aloud</a> · <a href="/free-french-books/">Free books</a> · <a href="/grammar/">Grammar rules</a> · <a href="mailto:hello@frenchlion.app">hello@frenchlion.app</a></footer>
