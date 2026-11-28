@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { SupportRows } from "../components/Rate";
 import { supabase, latestConsents, setConsent } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { Header, Icon, Modal, Toggle } from "../components/ui";
@@ -94,6 +95,11 @@ export default function Profile() {
       <div className="card flat">
         <Row t="Change password" right={chev} onClick={() => setPwOpen(true)} />
         <Row t="Daily goal" right={<select className="chip" style={{ fontSize: 13, padding: "6px 8px" }} value={goal} onChange={(e) => saveGoal(Number(e.target.value))}>{GOALS.map((g) => <option key={g} value={g}>{g} min</option>)}</select>} />
+      </div>
+
+      <span className="label">Support French Lion</span>
+      <div className="card flat">
+        <SupportRows Row={Row} />
       </div>
 
       <span className="label">Privacy and data</span>

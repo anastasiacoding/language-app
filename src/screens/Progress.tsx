@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase, type SessionRow, type WordRow } from "../lib/supabase";
+import { RateCard } from "../components/Rate";
 import { loadActivity, streakFrom, lastWeek, GRAMMAR_MIN, type ActivityRow } from "../lib/activity";
 import { Lion } from "../components/Lion";
 import { Icon, Progress as Bar, Seg, Spinner } from "../components/ui";
@@ -157,6 +158,7 @@ export default function Progress() {
           <div className="row wrap" style={{ gap: 6 }}>{tricky.map(([s]) => <span key={s} className="chip">{s}</span>)}</div>
         </div>
       )}
+      {activity.length > 0 && <RateCard activeDays={new Set(activity.map((a) => a.day)).size} where="progress" />}
     </div>
   );
 }

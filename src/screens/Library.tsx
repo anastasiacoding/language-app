@@ -7,6 +7,7 @@ import { splitPassages } from "../lib/score";
 import { FEEDBACK_URL } from "./About";
 import { minutesToday } from "../lib/stats";
 import { loadActivity, streakFrom, type ActivityRow } from "../lib/activity";
+import { RateCard } from "../components/Rate";
 
 function greeting() {
   const h = new Date().getHours();
@@ -105,6 +106,7 @@ export default function Library() {
           })}
         </>
       )}
+      <RateCard activeDays={new Set(activity.map((a) => a.day)).size} where="home" />
       <p className="small center" style={{ marginTop: "auto", padding: "18px 0 4px", color: "var(--muted)" }}>
         <Link to="/about" style={{ color: "var(--muted)" }}>About the app</Link>
         <span aria-hidden="true"> · </span>
