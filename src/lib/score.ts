@@ -122,7 +122,8 @@ export function stemFr(w: string): string {
 export function retellKeywords(passage: string, n = 5): string[] {
   const text = normalize(passage);
   const nouns: string[] = [];
-  const re = /(?:^|[\s(«"])(?:le|la|les|l'|un|une|des|du|au|aux|son|sa|ses|ce|cette|mon|ma|notre|leur)\s*([a-zàâäçéèêëîïôöùûüœ\-]{3,})/g;
+  // A determiner must stand on its own ("mon ami", "l'ami"), not be the start of a word ("monsieur", "cette").
+  const re = /(?:^|[\s(«"—])(?:(?:le|la|les|un|une|des|du|au|aux|son|sa|ses|ce|cet|cette|mon|ma|mes|ton|ta|tes|notre|nos|votre|vos|leur|leurs)\s+|l')([a-zàâäçéèêëîïôöùûüœ\-]{3,})/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
     const w = m[1].replace(/-$/, "");

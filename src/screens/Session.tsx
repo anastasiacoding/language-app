@@ -400,7 +400,7 @@ export default function Session() {
               </div>
               <div className="card" style={{ gap: 8 }}>
                 <div className="row between small"><span>Suggested words</span><b>{retell.keywordsUsed.length} of {suggested.length}</b></div>
-                <div className="row between small"><span>Meaning, close to the original</span><b>{retell.meaning}%</b></div>
+                <div className="row between small"><span>Words from the passage</span><b>{retell.meaning}%</b></div>
                 <div className="row between small"><span>Grammar</span><b>{retell.grammar == null ? "couldn’t check" : retell.issues.length ? `${retell.issues.length} to fix` : "no issues found"}</b></div>
                 {retell.issues.length > 0 && (
                   <div className="stack" style={{ gap: 6, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
@@ -414,7 +414,7 @@ export default function Session() {
                   </div>
                 )}
               </div>
-              <p className="xs muted">Grammar is checked by LanguageTool. Meaning is compared by shared words, so it’s approximate.</p>
+              <p className="xs muted">Grammar is checked by LanguageTool. “Words from the passage” counts the passage’s key words you used, not how well the story is told.</p>
               <div className="row" style={{ gap: 10 }}>
                 <button className="btn" onClick={() => { setRetell(null); resetCapture(); setTyping(false); }}><Icon name="refresh" size={18} /> Again</button>
                 <button className="btn primary" disabled={busy} onClick={saveAll}>{busy ? "Saving…" : "See results"}</button>
