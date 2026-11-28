@@ -139,7 +139,7 @@ const steps = (items: [string, string][]) =>
 
 function readAloudPage() {
   const path = "/read-french-aloud/";
-  const title = "Practice French pronunciation by reading aloud, with a score and IPA · French Lion";
+  const title = "Practice French pronunciation by reading aloud, with a reading score · French Lion";
   const description = "Read any French text out loud and see which words came out right. Tap a word for its IPA, then translate and retell the text by voice. Free app, no ads.";
   const body = `
 <nav class="crumbs"><a href="/">French Lion</a> › Read aloud</nav>

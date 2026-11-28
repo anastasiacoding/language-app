@@ -9,7 +9,7 @@
 - [Free French books](https://frenchlion.app/free-french-books/): public-domain texts from Wikisource and Project Gutenberg
 
 ## What you can do
-- Read aloud: add any French text (photo or screenshot of a book page, a link to an open web page, a free book from Wikisource, or pasted text), read it out loud and get a pronunciation score. Tap any word to see its IPA transcription.
+- Read aloud: add any French text (photo or screenshot of a book page, a link to an open web page, a free book from Wikisource, or pasted text), read it out loud and get a reading score: speech recognition checks which words it understood (it is not a phonetic analysis). Tap any word to see its IPA transcription.
 - Translate by voice and retell the text in French; the retelling is scored on suggested words, meaning and grammar.
 - Grammar from A1 to B2: 63 rules with explanations, examples and endless practice (articles, plurals, adjectives, passé composé, imparfait, futur, conditionnel, subjonctif, pronouns y/en, relative pronouns, si clauses, passive, reported speech, passé simple and more), plus a mixed articles challenge.
 - Check: the gender of a French noun (le or la) for about 17,000 nouns, conjugation of any verb in every tense, a list of irregular verbs, and quick French-to-English translation.
