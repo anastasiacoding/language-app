@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase, latestConsents, setConsent, saveWords, type TextRow } from "../lib/supabase";
 import { speechSupported, startRecognition, type Recorder } from "../lib/speech";
@@ -12,9 +12,39 @@ import { track } from "../lib/analytics";
 
 type Step = "read" | "translate" | "retell" | "results";
 
-function MicDock({ recording, onToggle, hint, onRestart }: { recording: boolean; onToggle: () => void; hint: string; onRestart?: () => void }) {
+type Stall = "" | "nothing" | "stopped";
+
+/** Shown while recording when no words come through: say so right away and offer a fix. */
+export function MicWarning({ stall, tries, onResume, onType }: { stall: Stall; tries: number; onResume: () => void; onType?: () => void }) {
+  if (!stall) return null;
+  const again = tries >= 2;
+  return (
+    <div className="notice" role="alert" style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%", border: "1px solid var(--scarlet)" }}>
+      <b style={{ color: "var(--scarlet)" }}>{stall === "nothing" ? "No words are coming through" : "The words stopped coming through"}</b>
+      <span>
+        {again
+          ? "The microphone still isn’t catching your voice. Reload the app, then try again. On iPhone, also check that Dictation is on: Settings › General › Keyboard."
+          : stall === "nothing"
+            ? "If you’re already speaking, the microphone isn’t catching it. Restart it and carry on."
+            : "If you’re still speaking, restart the microphone. What you’ve said so far is kept."}
+      </span>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        {again ? (
+          <button className="btn sm primary" onClick={() => location.reload()}>Reload the app</button>
+        ) : (
+          <button className="btn sm primary" onClick={onResume}><Icon name="refresh" size={16} /> Restart microphone</button>
+        )}
+        {again && <button className="btn sm" onClick={onResume}>Try again</button>}
+        {onType && <button className="btn sm" onClick={onType}>Type instead</button>}
+      </div>
+    </div>
+  );
+}
+
+function MicDock({ recording, onToggle, hint, onRestart, warning }: { recording: boolean; onToggle: () => void; hint: string; onRestart?: () => void; warning?: ReactNode }) {
   return (
     <div className="micdock">
+      {recording && warning}
       {recording && <Wave />}
       {recording && onRestart && (
         <button className="btn ghost" style={{ height: 34, fontSize: 14, padding: "0 12px" }} onClick={onRestart}>
@@ -45,6 +75,12 @@ export default function Session() {
   const startedAt = useRef(Date.now());
   const recStart = useRef(0);
   const [elapsed, setElapsed] = useState(0);
+  // Watchdog: notice when recording runs but no words come through.
+  const lastWords = useRef(0); // when the recognized text last changed
+  const hadWords = useRef(false);
+  const kept = useRef(""); // text kept across a microphone restart
+  const [stall, setStall] = useState<Stall>("");
+  const [tries, setTries] = useState(0); // restarts after a warning, for this capture
 
   // results per step
   const [reading, setReading] = useState<{ score: number; bad: Set<number> } | null>(null);
@@ -83,7 +119,14 @@ export default function Session() {
 
   useEffect(() => {
     if (!recording) return;
-    const t = setInterval(() => setElapsed(Math.round((Date.now() - recStart.current) / 1000)), 500);
+    const t = setInterval(() => {
+      const now = Date.now();
+      setElapsed(Math.round((now - recStart.current) / 1000));
+      const quiet = now - lastWords.current;
+      if (!hadWords.current && now - recStart.current > 6000) setStall("nothing");
+      else if (hadWords.current && quiet > 9000) setStall("stopped");
+      else setStall("");
+    }, 500);
     return () => clearInterval(t);
   }, [recording]);
 
@@ -95,6 +138,8 @@ export default function Session() {
   const suggested = useMemo(() => retellKeywords(passage), [passage]);
 
   const resetCapture = () => {
+    kept.current = "";
+    setTries(0);
     setHeard("");
     setInterim("");
     setTyped("");
@@ -107,8 +152,9 @@ export default function Session() {
     if (finishing.current) return;
     finishing.current = true;
     setRecording(false);
-    const said = (await recRef.current?.stop()) ?? "";
+    const said = [kept.current, (await recRef.current?.stop()) ?? ""].join(" ").trim();
     recRef.current = null;
+    setStall("");
     setInterim("");
     setHeard(said);
     finishing.current = false;
@@ -119,18 +165,30 @@ export default function Session() {
     onDone(said);
   };
 
-  const startRec = (lang: string, onDone: (said: string) => void, autoDone?: (said: string) => boolean) => {
-    resetCapture();
+  const startRec = (lang: string, onDone: (said: string) => void, autoDone?: (said: string) => boolean, keep = false) => {
+    if (!keep) resetCapture();
+    else setErr("");
     recStart.current = Date.now();
+    lastWords.current = Date.now();
+    hadWords.current = false;
+    setStall("");
     setRecording(true);
+    let lastSeen = "";
     recRef.current = startRecognition(
       lang,
       (f, i) => {
-        setHeard(f);
+        const all = [kept.current, f].join(" ").trim();
+        if (f + i !== lastSeen) {
+          lastSeen = f + i;
+          lastWords.current = Date.now();
+          if ((f + i).trim()) hadWords.current = true;
+        }
+        setHeard(all);
         setInterim(i);
-        if (autoDone && autoDone((f + " " + i).trim())) stopAndFinish(onDone);
+        if (autoDone && autoDone((all + " " + i).trim())) stopAndFinish(onDone);
       },
       (msg) => {
+        setStall("");
         setErr(msg);
         setRecording(false);
         setInterim("");
@@ -157,6 +215,17 @@ export default function Session() {
     recRef.current = null;
     finishing.current = false;
     startRec(lang, onDone, autoDone);
+  };
+
+  /** Restarts the microphone after a warning, keeping what was heard so far. */
+  const resume = (lang: string, onDone: (said: string) => void, autoDone?: (said: string) => boolean) => {
+    kept.current = [heard, interim].join(" ").trim();
+    recRef.current?.abort();
+    recRef.current = null;
+    finishing.current = false;
+    setTries((n) => n + 1);
+    track("mic_restart", "session", stall);
+    startRec(lang, onDone, autoDone, true);
   };
 
   /** Stops on its own once the last words of the passage have been read. */
@@ -333,7 +402,7 @@ export default function Session() {
             </>
           )}
           {err && <p className="err">{err}</p>}
-          {!reading && supported && <MicDock recording={recording} onRestart={() => restart("fr-FR", finishReading, readToEnd)} onToggle={() => toggle("fr-FR", finishReading, readToEnd)} hint={recording ? `${timer} · stops by itself at the end, or tap` : "Tap and read the passage aloud"} />}
+          {!reading && supported && <MicDock recording={recording} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("fr-FR", finishReading, readToEnd)} />} onRestart={() => restart("fr-FR", finishReading, readToEnd)} onToggle={() => toggle("fr-FR", finishReading, readToEnd)} hint={recording ? `${timer} · stops by itself at the end, or tap` : "Tap and read the passage aloud"} />}
         </>
       )}
 
@@ -375,7 +444,7 @@ export default function Session() {
             </>
           )}
           {err && <p className="err">{err}</p>}
-          {!translation && supported && !typing && <MicDock recording={recording} onRestart={() => restart("en-US", finishTranslation)} onToggle={() => toggle("en-US", finishTranslation)} hint={recording ? `${timer} · tap to finish` : "Say your translation in English"} />}
+          {!translation && supported && !typing && <MicDock recording={recording} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("en-US", finishTranslation)} onType={() => { recRef.current?.abort(); recRef.current = null; setRecording(false); setStall(""); setTyped([heard, interim].join(" ").trim()); setTyping(true); }} />} onRestart={() => restart("en-US", finishTranslation)} onToggle={() => toggle("en-US", finishTranslation)} hint={recording ? `${timer} · tap to finish` : "Say your translation in English"} />}
         </>
       )}
 
@@ -430,7 +499,7 @@ export default function Session() {
             </>
           )}
           {err && <p className="err">{err}</p>}
-          {!retell && supported && !typing && <MicDock recording={recording} onRestart={() => restart("fr-FR", finishRetell)} onToggle={() => toggle("fr-FR", finishRetell)} hint={recording ? `${timer} · tap to finish` : "Retell it in French"} />}
+          {!retell && supported && !typing && <MicDock recording={recording} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("fr-FR", finishRetell)} onType={() => { recRef.current?.abort(); recRef.current = null; setRecording(false); setStall(""); setTyped([heard, interim].join(" ").trim()); setTyping(true); }} />} onRestart={() => restart("fr-FR", finishRetell)} onToggle={() => toggle("fr-FR", finishRetell)} hint={recording ? `${timer} · tap to finish` : "Retell it in French"} />}
         </>
       )}
 
