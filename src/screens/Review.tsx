@@ -4,6 +4,8 @@ import { supabase, type WordRow } from "../lib/supabase";
 import { speechSupported, startRecognition, type Recorder } from "../lib/speech";
 import { similar, tokenize } from "../lib/score";
 import { ipa } from "../lib/ipa";
+import { Header, Icon, Pron, Spinner, Wave, useMeaning } from "../components/ui";
+import { track } from "../lib/analytics";
 
 /** Close enough in sound for a learner: open and closed vowels count as the same. */
 const loose = (p: string) => p.replace(/[\/\[\]ˈˌ.‿ː]/g, "").replace(/ɛ/g, "e").replace(/ɔ/g, "o").replace(/ɑ/g, "a").replace(/ə/g, "ø");
@@ -11,142 +13,238 @@ async function soundsSame(word: string, said: string): Promise<boolean> {
   const target = await ipa(word);
   if (!target) return false;
   const t = loose(target);
-  const heard = said.split(/\s+/).filter(Boolean);
-  for (const h of heard) {
+  for (const h of said.split(/\s+/).filter(Boolean)) {
     const p = await ipa(h);
     if (p && loose(p) === t) return true;
   }
   return false;
 }
-import { Header, Icon, Pron, Spinner, Wave, useMeaning } from "../components/ui";
-import { track } from "../lib/analytics";
 
+type Step = "say" | "mean";
+type Outcome = { ok: boolean; skipped?: boolean } | null;
+
+/**
+ * Word training. "read": say the word in French, then give its meaning in English.
+ * "translate": meaning only. Every step can be typed or skipped, so a deaf microphone never blocks you.
+ */
 export default function Review() {
   const { mode } = useParams(); // "read" | "translate"
   const nav = useNavigate();
+  const steps: Step[] = mode === "translate" ? ["mean"] : ["say", "mean"];
   const [queue, setQueue] = useState<WordRow[] | null>(null);
   const [i, setI] = useState(0);
+  const [step, setStep] = useState<Step>(steps[0]);
   const [listening, setListening] = useState(false);
   const [heard, setHeard] = useState("");
   const [micErr, setMicErr] = useState("");
-  const [result, setResult] = useState<null | boolean>(null);
+  const [outcome, setOutcome] = useState<Outcome>(null);
+  const [typing, setTyping] = useState(!speechSupported());
   const [typed, setTyped] = useState("");
-  const [score, setScore] = useState(0);
+  const [quiet, setQuiet] = useState(false); // listening for a while and nothing heard
+  const [said, setSaid] = useState(0); // pronunciation right
+  const [meant, setMeant] = useState(0); // meaning right
   const rec = useRef<Recorder | null>(null);
+  const startedAt = useRef(0);
 
   useEffect(() => {
     supabase.from("words").select("*").eq("learned", false).order("correct_streak").limit(15).then(({ data }) => setQueue((data ?? []).sort(() => Math.random() - 0.5)));
-    return () => {
-      rec.current?.stop();
-    };
+    return () => rec.current?.abort();
   }, []);
+
+  // Tell right away when the microphone runs but nothing comes through.
+  useEffect(() => {
+    if (!listening) return setQuiet(false);
+    const t = setInterval(() => setQuiet(!heardRef.current && Date.now() - startedAt.current > 5000), 500);
+    return () => clearInterval(t);
+  }, [listening]);
+  const heardRef = useRef("");
 
   const meaning = useMeaning(queue?.[i]?.word, queue?.[i]?.translation ?? "");
 
   if (!queue) return <div className="screen" style={{ alignItems: "center", paddingTop: 80 }}><Spinner /></div>;
   const w = queue[i];
 
-  const check = async (said: string) => {
+  const stopMic = () => {
+    rec.current?.abort();
+    rec.current = null;
+    setListening(false);
+  };
+
+  const resetStep = () => {
+    setOutcome(null);
+    setHeard("");
+    heardRef.current = "";
+    setMicErr("");
+    setTyped("");
+  };
+
+  const check = async (answer: string) => {
     if (!w) return;
     let ok: boolean;
-    if (mode === "read") {
-      ok = tokenize(said).some((t) => similar(t, tokenize(w.word)[0] ?? w.word, 0.8)) || similar(said.toLowerCase(), w.word.toLowerCase(), 0.8);
+    if (step === "say") {
+      ok = tokenize(answer).some((t) => similar(t, tokenize(w.word)[0] ?? w.word, 0.8)) || similar(answer.toLowerCase(), w.word.toLowerCase(), 0.8);
       // Speech recognition writes a homophone for short words ("ses" → "ces", "c'est"): compare the sound instead.
-      if (!ok) ok = await soundsSame(w.word, said);
-    }
-    else {
+      if (!ok) ok = await soundsSame(w.word, answer);
+      if (ok) setSaid((n) => n + 1);
+      track("review_word", "review/say", ok ? "right" : "wrong");
+    } else {
       const ref = tokenize(meaning + " " + w.translation);
-      ok = ref.length > 0 && tokenize(said).some((t) => ref.some((r) => r.length > 2 && similar(t, r, 0.75)));
+      ok = ref.length > 0 && tokenize(answer).some((t) => ref.some((r) => r.length > 2 && similar(t, r, 0.75)));
+      if (ok) setMeant((n) => n + 1);
+      track("review_word", "review/mean", ok ? "right" : "wrong");
+      // Remembering the meaning is what makes a word "learned".
+      const streak = ok ? w.correct_streak + 1 : 0;
+      await supabase.from("words").update({ reviews: w.reviews + 1, correct_streak: streak, learned: streak >= 3 }).eq("id", w.id);
     }
-    setResult(ok);
-    track("review_word", `review/${mode}`, ok ? "right" : "wrong");
-    if (ok) setScore((s) => s + 1);
-    const streak = ok ? w.correct_streak + 1 : 0;
-    await supabase.from("words").update({ reviews: w.reviews + 1, correct_streak: streak, learned: streak >= 3 }).eq("id", w.id);
+    setOutcome({ ok });
   };
 
   const finish = async () => {
     setListening(false);
-    const said = (await rec.current?.stop()) ?? heard;
+    const r = rec.current;
     rec.current = null;
-    setHeard(said);
-    if (!said.trim())
-      return setMicErr(
-        mode === "read" && w && w.word.length <= 4
-          ? `We didn’t hear anything. Short words are hard for speech recognition: say it twice, a little slower (“${w.word}… ${w.word}”).`
-          : "We didn’t hear anything. Tap the microphone and try again.",
+    const answer = ((await r?.stop()) ?? heardRef.current).trim();
+    setHeard(answer);
+    if (!answer) {
+      setMicErr(
+        step === "say" && w && w.word.length <= 4
+          ? `We didn’t hear anything. Short words are hard for speech recognition: say it twice, a little slower (“${w.word}… ${w.word}”), or skip.`
+          : "We didn’t hear anything. Try again, type your answer, or skip.",
       );
-    check(said);
+      return;
+    }
+    check(answer);
   };
 
-  const mic = async () => {
-    if (rec.current) return finish();
-    setHeard("");
-    setMicErr("");
+  const mic = () => {
+    if (rec.current) return void finish();
+    resetStep();
+    startedAt.current = Date.now();
     setListening(true);
     rec.current = startRecognition(
-      mode === "read" ? "fr-FR" : "en-US",
-      (f, it) => setHeard((f + " " + it).trim()),
+      step === "say" ? "fr-FR" : "en-US",
+      (f, it) => {
+        const all = (f + " " + it).trim();
+        heardRef.current = all;
+        setHeard(all);
+      },
       (msg) => {
-        setMicErr(msg);
+        setMicErr(msg + " You can also type your answer or skip.");
         setListening(false);
         rec.current = null;
       },
-      () => finish(),
+      () => void finish(),
     );
   };
 
-  const next = () => {
-    setResult(null);
-    setHeard("");
-    setMicErr("");
-    setTyped("");
+  const advance = () => {
+    stopMic();
+    resetStep();
+    const k = steps.indexOf(step);
+    if (k < steps.length - 1) return setStep(steps[k + 1]);
+    setStep(steps[0]);
+    setTyping(!speechSupported());
     setI(i + 1);
+  };
+
+  const skip = () => {
+    track("review_skip", `review/${step}`);
+    if (step === "mean" && w) {
+      // Skipping the meaning shows it, and counts as not remembered yet.
+      stopMic();
+      setOutcome({ ok: false, skipped: true });
+      supabase.from("words").update({ reviews: w.reviews + 1, correct_streak: 0 }).eq("id", w.id);
+      return;
+    }
+    advance();
   };
 
   if (!w)
     return (
       <div className="screen">
-        <Header title="Review" onBack={() => nav("/words")} />
+        <Header title="Practice words" onBack={() => nav("/words")} />
         <div className="card center" style={{ padding: 30, alignItems: "center" }}>
           <h1>{queue.length ? "Bien joué !" : "Nothing to review"}</h1>
-          {queue.length > 0 && <p className="muted">{score} of {queue.length} correct. A word counts as learned after 3 correct answers in a row.</p>}
+          {queue.length > 0 && (
+            <p className="muted">
+              {mode !== "translate" && <>Pronunciation: {said} of {queue.length}. </>}
+              Meaning: {meant} of {queue.length}. A word counts as learned after you remember its meaning 3 times in a row.
+            </p>
+          )}
         </div>
         <button className="btn primary" onClick={() => nav("/words")}>Back to My words</button>
       </div>
     );
 
+  const showMeaning = outcome !== null && step === "mean";
+  const lastStep = steps.indexOf(step) === steps.length - 1;
+  const prompt = step === "say" ? "Say the word in French" : "What does it mean in English?";
+
   return (
     <div className="screen focus">
-      <Header title={mode === "read" ? "Read aloud" : "Translate"} onBack={() => nav("/words")} />
-      <span className="xs muted">{i + 1} of {queue.length}</span>
-      <div className="card center" style={{ padding: "36px 20px", alignItems: "center", gap: 12 }}>
-        <p style={{ fontSize: 30, fontWeight: 700 }}>{w.word}</p>
-        <Pron word={w.word} size={19} />
-        {(mode === "read" || result !== null) && <p className="muted">{meaning}</p>}
+      <Header title={mode === "translate" ? "Translate" : "Say it, then translate it"} onBack={() => nav("/words")} />
+      <div className="row between">
+        <span className="xs muted">{i + 1} of {queue.length}</span>
+        {steps.length > 1 && <span className="xs muted">{step === "say" ? "1 · Pronunciation" : "2 · Meaning"}</span>}
       </div>
+
+      <div className="card center" style={{ padding: "32px 20px", alignItems: "center", gap: 12 }}>
+        <p style={{ fontSize: 30, fontWeight: 700 }} lang="fr">{w.word}</p>
+        <Pron word={w.word} size={19} />
+        {showMeaning ? <p className="muted">{meaning}</p> : <p className="small muted">{prompt}</p>}
+      </div>
+
       {heard && <p className="small muted center" style={{ fontStyle: "italic" }}>“{heard}”</p>}
       {micErr && <p className="err center">{micErr}</p>}
-      {result !== null ? (
+
+      {outcome !== null ? (
         <>
-          <div className="card tint row" style={{ flexDirection: "row" }}>
-            <Icon name={result ? "check" : "x"} size={18} color="#5B4034" />
-            <b style={{ color: "#5B4034" }}>{result ? "Correct" : mode === "read" ? "Not quite. Check the pronunciation above and try again next time." : `It means: ${meaning}`}</b>
+          <div className="card tint row" style={{ flexDirection: "row", gap: 10 }}>
+            <Icon name={outcome.ok ? "check" : "x"} size={18} color="#5B4034" />
+            <b style={{ color: "#5B4034" }}>
+              {outcome.ok
+                ? step === "say" ? "Well pronounced" : "Correct"
+                : outcome.skipped
+                  ? "Here’s what it means. It will come back in your next practice."
+                  : step === "say"
+                    ? "Not quite. Check the pronunciation above. Now, the meaning."
+                    : "Not quite. Here’s what it means."}
+            </b>
           </div>
-          <button className="btn primary" onClick={next}>Next</button>
+          <button className="btn primary" onClick={advance}>{step === "say" ? "Next: the meaning" : lastStep ? "Next word" : "Next"}</button>
         </>
-      ) : !speechSupported() ? (
+      ) : typing ? (
         <div className="stack">
-          <input className="input" placeholder={mode === "read" ? "Type the word" : "Type the English meaning"} value={typed} onChange={(e) => setTyped(e.target.value)} />
-          <button className="btn primary" onClick={() => check(typed)}>Check</button>
+          <input
+            className="input"
+            autoFocus
+            placeholder={step === "say" ? "Type the word in French" : "Type the English meaning"}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && typed.trim() && check(typed)}
+          />
+          <button className="btn primary" disabled={!typed.trim()} onClick={() => check(typed)}>Check</button>
+          <div className="row" style={{ gap: 8, justifyContent: "center" }}>
+            {speechSupported() && <button className="btn ghost" onClick={() => { setTyping(false); setMicErr(""); }}><Icon name="mic" size={16} /> Use voice</button>}
+            <button className="btn ghost" onClick={skip}>{step === "mean" ? "Show the meaning" : "Skip"}</button>
+          </div>
         </div>
       ) : (
         <div className="micdock">
           {listening && <Wave />}
+          {quiet && (
+            <p className="small center" style={{ color: "var(--scarlet)", margin: 0 }}>
+              Nothing is coming through. Tap the button to stop, then try again, type or skip.
+            </p>
+          )}
           <button className={"mic" + (listening ? " rec" : "")} onClick={mic} aria-label={listening ? "Stop" : "Speak"}>
             {listening ? <span style={{ width: 26, height: 26, borderRadius: 6, background: "#FFF3E6" }} /> : <Icon name="mic" size={34} color="#FFF3E6" />}
           </button>
-          <span className="small muted">{mode === "read" ? "Say the word in French" : "Say what it means in English"}</span>
+          <span className="small muted">{listening ? "Listening… tap to finish" : prompt}</span>
+          <div className="row" style={{ gap: 8, justifyContent: "center" }}>
+            <button className="btn ghost" onClick={() => { stopMic(); setTyping(true); setMicErr(""); }}>Type instead</button>
+            <button className="btn ghost" onClick={skip}>{step === "mean" ? "Show the meaning" : "Skip"}</button>
+          </div>
         </div>
       )}
     </div>

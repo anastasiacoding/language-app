@@ -42,7 +42,7 @@ export default function MyWords() {
       <Header title="My words" />
       <Seg items={[{ id: "all", label: `All ${n("all")}` }, { id: "pronunciation", label: `Sounds ${n("pronunciation")}` }, { id: "meaning", label: `Meaning ${n("meaning")}` }]} value={filter} onChange={setFilter} />
       <div className="row" style={{ gap: 10, alignItems: "stretch" }}>
-        <Mode icon="mic" label="Read aloud" to="/review/read" />
+        <Mode icon="mic" label="Say + translate" to="/review/read" />
         <Mode icon="lang" label="Translate" to="/review/translate" />
         <Mode icon="pen" label="Write" soon />
       </div>
