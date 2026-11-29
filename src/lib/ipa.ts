@@ -89,7 +89,11 @@ async function resolve(v: string): Promise<string | null> {
   const lg = await exact("gloss", lemma);
   const lemmaGloss = lg && !lg.startsWith("=") ? lg.split("||")[0] : null;
   if (!own) return lemmaGloss;
-  return lemmaGloss ? `${own} · (${lemma}) ${lemmaGloss}` : own;
+  if (!lemmaGloss) return own;
+  // Only add what the lemma brings that isn't said already ("ses": his, her, their — not "(san) san, his, her").
+  const have = new Set(own.toLowerCase().split(/\s*[,;]\s*/));
+  const extra = lemmaGloss.split(/\s*[,;]\s*/).filter((g) => g && g.toLowerCase() !== lemma && !have.has(g.toLowerCase()));
+  return extra.length ? `${own} · (${lemma}) ${extra.join(", ")}` : own;
 }
 
 async function glossLookup(w: string): Promise<string | null> {

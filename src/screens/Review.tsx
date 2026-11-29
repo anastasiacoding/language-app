@@ -3,6 +3,21 @@ import { useNavigate, useParams } from "react-router-dom";
 import { supabase, type WordRow } from "../lib/supabase";
 import { speechSupported, startRecognition, type Recorder } from "../lib/speech";
 import { similar, tokenize } from "../lib/score";
+import { ipa } from "../lib/ipa";
+
+/** Close enough in sound for a learner: open and closed vowels count as the same. */
+const loose = (p: string) => p.replace(/[\/\[\]ˈˌ.‿ː]/g, "").replace(/ɛ/g, "e").replace(/ɔ/g, "o").replace(/ɑ/g, "a").replace(/ə/g, "ø");
+async function soundsSame(word: string, said: string): Promise<boolean> {
+  const target = await ipa(word);
+  if (!target) return false;
+  const t = loose(target);
+  const heard = said.split(/\s+/).filter(Boolean);
+  for (const h of heard) {
+    const p = await ipa(h);
+    if (p && loose(p) === t) return true;
+  }
+  return false;
+}
 import { Header, Icon, Pron, Spinner, Wave, useMeaning } from "../components/ui";
 import { track } from "../lib/analytics";
 
@@ -34,7 +49,11 @@ export default function Review() {
   const check = async (said: string) => {
     if (!w) return;
     let ok: boolean;
-    if (mode === "read") ok = tokenize(said).some((t) => similar(t, tokenize(w.word)[0] ?? w.word, 0.8)) || similar(said.toLowerCase(), w.word.toLowerCase(), 0.8);
+    if (mode === "read") {
+      ok = tokenize(said).some((t) => similar(t, tokenize(w.word)[0] ?? w.word, 0.8)) || similar(said.toLowerCase(), w.word.toLowerCase(), 0.8);
+      // Speech recognition writes a homophone for short words ("ses" → "ces", "c'est"): compare the sound instead.
+      if (!ok) ok = await soundsSame(w.word, said);
+    }
     else {
       const ref = tokenize(meaning + " " + w.translation);
       ok = ref.length > 0 && tokenize(said).some((t) => ref.some((r) => r.length > 2 && similar(t, r, 0.75)));
@@ -51,7 +70,12 @@ export default function Review() {
     const said = (await rec.current?.stop()) ?? heard;
     rec.current = null;
     setHeard(said);
-    if (!said.trim()) return setMicErr("We didn’t hear anything. Tap the microphone and try again.");
+    if (!said.trim())
+      return setMicErr(
+        mode === "read" && w && w.word.length <= 4
+          ? `We didn’t hear anything. Short words are hard for speech recognition: say it twice, a little slower (“${w.word}… ${w.word}”).`
+          : "We didn’t hear anything. Tap the microphone and try again.",
+      );
     check(said);
   };
 
