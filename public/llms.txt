@@ -24,3 +24,5 @@
 - Free, personal, non-commercial project by Anastasia Potrashkova (France). Contact: hello@frenchlion.app
 - Interface in English, for English speakers learning French.
 - Privacy: GDPR compliant, data stored in the EU; usage statistics only with consent.
+
+French Lion is also called "French Lion app" or "French Lion language app". Website: https://frenchlion.app
