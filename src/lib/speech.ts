@@ -1,3 +1,4 @@
+import { track } from "./analytics";
 // Thin wrapper around the browser's Web Speech API.
 // Chrome/Android uses Google's service; Safari/iOS uses Apple's. We only ever receive text.
 
@@ -43,6 +44,9 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
   let segments = 0; // how many times the browser has been (re)started
   let quietRestarts = 0; // restarts in a row without hearing anything
   let busyRetries = 0; // retries when the microphone is still held by the previous recording
+  let fastEnds = 0; // recognizer ended almost as soon as it started, without hearing anything
+  let segStart = 0;
+  let audioStarted = false;
 
   const heardSomething = () => (finalText + interim).trim().length > 0;
 
@@ -63,11 +67,15 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
   };
 
   const begin = () => {
+    segStart = Date.now();
     rec = new SR();
     rec.lang = lang;
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
+    rec.onaudiostart = () => {
+      audioStarted = true;
+    };
     rec.onresult = (e: any) => {
       let live = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -81,6 +89,7 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
     };
     rec.onerror = (e: any) => {
       if (stopped) return;
+      if (e.error !== "no-speech" && e.error !== "aborted") track("mic_error", "speech", String(e.error));
       switch (e.error) {
         case "no-speech":
         case "aborted":
@@ -115,6 +124,15 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
         endWaiter?.();
         return;
       }
+      // The service refuses silently (Airplane mode, Dictation off, a stuck microphone): it ends right after starting.
+      if (!heardSomething() && Date.now() - segStart < 700) {
+        if (++fastEnds >= 3) {
+          track("mic_error", "speech", audioStarted ? "fast-end" : "fast-end-no-audio");
+          return fail(
+            "Speech recognition stops as soon as it starts. Turn off Airplane mode, check that Dictation is on (Settings › General › Keyboard), then reload the app.",
+          );
+        }
+      } else fastEnds = 0;
       if (++quietRestarts > 6) return autoEnd(); // long silence: stop instead of restarting forever
       setTimeout(() => {
         if (stopped) return;

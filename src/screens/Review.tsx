@@ -225,8 +225,8 @@ export default function Review() {
           />
           <button className="btn primary" disabled={!typed.trim()} onClick={() => check(typed)}>Check</button>
           <div className="row" style={{ gap: 8, justifyContent: "center" }}>
-            {speechSupported() && <button className="btn ghost" onClick={() => { setTyping(false); setMicErr(""); }}><Icon name="mic" size={16} /> Use voice</button>}
-            <button className="btn ghost" onClick={skip}>{step === "mean" ? "Show the meaning" : "Skip"}</button>
+            {speechSupported() && <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={() => { setTyping(false); setMicErr(""); }}><Icon name="mic" size={16} /> Use voice</button>}
+            <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={skip}>{step === "mean" ? "Show the meaning" : "Skip"}</button>
           </div>
         </div>
       ) : (
@@ -242,8 +242,8 @@ export default function Review() {
           </button>
           <span className="small muted">{listening ? "Listening… tap to finish" : prompt}</span>
           <div className="row" style={{ gap: 8, justifyContent: "center" }}>
-            <button className="btn ghost" onClick={() => { stopMic(); setTyping(true); setMicErr(""); }}>Type instead</button>
-            <button className="btn ghost" onClick={skip}>{step === "mean" ? "Show the meaning" : "Skip"}</button>
+            <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={() => { stopMic(); setTyping(true); setMicErr(""); }}><Icon name="pen" size={16} /> Type instead</button>
+            <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={skip}>{step === "mean" ? "Show the meaning" : "Skip"}</button>
           </div>
         </div>
       )}
