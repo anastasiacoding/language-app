@@ -1,28 +1,31 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { setAnalyticsConsent, track, screenName } from "./lib/analytics";
 import { latestConsents } from "./lib/supabase";
 import { useAuth } from "./lib/auth";
 import { Spinner, TabBar } from "./components/ui";
 import About from "./screens/About";
-import Install from "./screens/Install";
 import { SignUp, LogIn, ResetPassword, SetNewPassword } from "./screens/Auth";
 import Library from "./screens/Library";
-import AddText from "./screens/AddText";
-import Session from "./screens/Session";
-import Grammar from "./screens/Grammar";
-import Rule from "./screens/Rule";
-import Practice from "./screens/Practice";
-import Reference from "./screens/Reference";
-import Conjugation from "./screens/Conjugation";
-import Irregular from "./screens/Irregular";
-import Translate from "./screens/Translate";
-import Progress from "./screens/Progress";
-import MyWords from "./screens/MyWords";
-import Review from "./screens/Review";
-import Profile from "./screens/Profile";
-import Privacy from "./screens/Privacy";
-import ConsentHistory from "./screens/ConsentHistory";
+
+
+// Screens load on demand, so the login screen and the library open fast.
+const AddText = lazy(() => import("./screens/AddText"));
+const Session = lazy(() => import("./screens/Session"));
+const Grammar = lazy(() => import("./screens/Grammar"));
+const Rule = lazy(() => import("./screens/Rule"));
+const Practice = lazy(() => import("./screens/Practice"));
+const Reference = lazy(() => import("./screens/Reference"));
+const Conjugation = lazy(() => import("./screens/Conjugation"));
+const Irregular = lazy(() => import("./screens/Irregular"));
+const Translate = lazy(() => import("./screens/Translate"));
+const Progress = lazy(() => import("./screens/Progress"));
+const MyWords = lazy(() => import("./screens/MyWords"));
+const Review = lazy(() => import("./screens/Review"));
+const Profile = lazy(() => import("./screens/Profile"));
+const Privacy = lazy(() => import("./screens/Privacy"));
+const ConsentHistory = lazy(() => import("./screens/ConsentHistory"));
+const Install = lazy(() => import("./screens/Install"));
 
 const NO_TABS = ["/session", "/review", "/add", "/privacy", "/consents", "/practice"];
 
@@ -55,23 +58,22 @@ export default function App() {
   if (!session)
     return (
       <div className="app">
-        <Routes>
+        <Suspense fallback={<div className="screen" style={{ alignItems: "center", paddingTop: 80 }}><Spinner /></div>}><Routes>
           <Route path="/login" element={<LogIn />} />
           <Route path="/signup" element={<SignUp />} />
           <Route path="/reset" element={<ResetPassword />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/about" element={<About />} />
-        <Route path="/install" element={<Install />} />
           <Route path="/install" element={<Install />} />
           <Route path="*" element={<LogIn />} />
-        </Routes>
+        </Routes></Suspense>
       </div>
     );
 
   const showTabs = !NO_TABS.some((p) => loc.pathname.startsWith(p));
   return (
     <div className="app">
-      <Routes>
+      <Suspense fallback={<div className="screen" style={{ alignItems: "center", paddingTop: 80 }}><Spinner /></div>}><Routes>
         <Route path="/" element={<Library />} />
         <Route path="/add" element={<AddText />} />
         <Route path="/session/:id" element={<Session />} />
@@ -91,7 +93,7 @@ export default function App() {
         <Route path="/install" element={<Install />} />
         <Route path="/consents" element={<ConsentHistory />} />
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      </Routes></Suspense>
       {showTabs && <TabBar />}
     </div>
   );

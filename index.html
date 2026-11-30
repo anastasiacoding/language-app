@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#A4161A" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -66,6 +66,12 @@
         else go();
       })();
     </script>
+    <script>
+      // The static intro is for search engines and browsers without JavaScript; the app replaces it.
+      // Hiding it when JavaScript runs avoids the page jumping when the app appears.
+      document.documentElement.classList.add("fl-js");
+    </script>
+    <style>.fl-js #root > main { display: none; }</style>
   </head>
   <body>
     <div id="root">

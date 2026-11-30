@@ -8,6 +8,7 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      injectRegister: "script-defer", // don’t block the first paint
       registerType: "autoUpdate",
       includeAssets: ["icon.svg", "app-icon.svg", "favicon-32.png"],
       manifest: {
