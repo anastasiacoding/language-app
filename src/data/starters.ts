@@ -2,6 +2,8 @@
 // Jean de La Fontaine, Fables, Livre I (1668). Public domain; text as on fr.wikisource.org.
 
 export interface Starter {
+  /** Same slug as the open page /read/<slug>/. */
+  slug: string;
   title: string;
   source: string;
   blurb: string;
@@ -10,6 +12,7 @@ export interface Starter {
 
 export const STARTERS: Starter[] = [
   {
+    slug: "la-cigale-et-la-fourmi",
     title: "La Cigale et la Fourmi",
     source: "Jean de La Fontaine, Fables, 1668 · Wikisource",
     blurb: "French children learn this fable by heart at school, so every French person knows it. The carefree cicada sang all summer; now it’s winter.",
@@ -37,6 +40,7 @@ Je chantais, ne vous déplaise.
 Eh bien ! dansez maintenant. »`,
   },
   {
+    slug: "le-corbeau-et-le-renard",
     title: "Le Corbeau et le Renard",
     source: "Jean de La Fontaine, Fables, 1668 · Wikisource",
     blurb: "Learned by heart in every French school: ask anyone to finish “Maître Corbeau, sur un arbre perché…”. A clever fox, a vain crow and a cheese.",
@@ -60,3 +64,11 @@ Le Corbeau, honteux et confus,
 Jura, mais un peu tard, qu’on ne l’y prendrait plus.`,
   },
 ];
+
+/** Remembered across sign-up and email confirmation, so the classic a visitor chose opens right after. */
+const KEY = "fl-start";
+export const rememberStart = (slug: string) => { try { localStorage.setItem(KEY, slug); } catch { /* private mode */ } };
+export const pendingStart = (): Starter | null => {
+  try { return STARTERS.find((s) => s.slug === localStorage.getItem(KEY)) ?? null; } catch { return null; }
+};
+export const clearStart = () => { try { localStorage.removeItem(KEY); } catch { /* ignore */ } };

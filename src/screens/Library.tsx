@@ -10,6 +10,7 @@ import { loadActivity, streakFrom, type ActivityRow } from "../lib/activity";
 import { RateCard } from "../components/Rate";
 import { track } from "../lib/analytics";
 import { STARTERS, type Starter } from "../data/starters";
+import { openStarter } from "../lib/starters";
 
 function greeting() {
   const h = new Date().getHours();
@@ -28,12 +29,13 @@ export default function Library() {
   const addStarter = async (st: Starter) => {
     if (adding) return;
     setAdding(st.title);
-    const { data: u } = await supabase.auth.getUser();
-    const { data, error } = await supabase.from("texts").insert({ user_id: u.user!.id, title: st.title, source: st.source, content: st.content }).select("id").single();
-    setAdding("");
-    if (error) return alert("Couldn’t add the text: " + error.message);
-    track("add_starter", "home", st.title);
-    nav(`/session/${data.id}`);
+    try {
+      nav(`/session/${await openStarter(st, "home")}`);
+    } catch (e: any) {
+      alert("Couldn’t add the text: " + e.message);
+    } finally {
+      setAdding("");
+    }
   };
 
   /** Ready-made French classics the user hasn't added yet. */

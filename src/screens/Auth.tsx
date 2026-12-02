@@ -1,3 +1,4 @@
+import { pendingStart } from "../data/starters";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -75,6 +76,9 @@ export function SignUp() {
   return (
     <form className="screen" onSubmit={submit}>
       <AuthTop mode="signup" />
+      {pendingStart() && (
+        <div className="notice">Create your free account, and <b lang="fr">{pendingStart()!.title}</b> opens right away, ready to read aloud.</div>
+      )}
       <h1>Bienvenue !</h1>
       <p className="muted small">Yet another language app, except this one is free. Read French out loud, drill grammar rules, and check noun genders and verb conjugations, at your own pace.</p>
       <label className="field"><span>Name</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="given-name" /></label>
@@ -146,7 +150,7 @@ export function LogIn() {
 /** Real links to the open pages: a menu for visitors, search engines and AI assistants. */
 export function ExploreLinks() {
   const base = import.meta.env.BASE_URL;
-  const links: [string, string][] = [[base + "grammar/", "French grammar A1–B2"], [base + "read-french-aloud/", "Read French aloud"], [base + "free-french-books/", "Free French books"]];
+  const links: [string, string][] = [[base + "grammar/", "French grammar A1–B2"], [base + "read/", "Classic French texts"], [base + "read-french-aloud/", "Read French aloud"], [base + "free-french-books/", "Free French books"]];
   return (
     <nav aria-label="Explore" className="center xs" style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "6px 14px" }}>
       {links.map(([href, label]) => <a key={href} href={href} style={{ color: "var(--muted)" }}>{label}</a>)}

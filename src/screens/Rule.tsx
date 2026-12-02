@@ -1,10 +1,12 @@
 import { Link, useParams } from "react-router-dom";
+import { classicExample } from "../data/classics";
 import { RULE_MAP } from "../data/rules";
 import { useFavorites } from "../lib/favorites";
 import { Header, Star } from "../components/ui";
 
 export default function Rule() {
   const { id } = useParams();
+  const real = classicExample(id ?? "");
   const r = RULE_MAP.get(id!);
   const { favs, toggle } = useFavorites("rule");
   if (!r) return <div className="screen"><Header title="Rule" /><p className="muted">Rule not found.</p></div>;
@@ -32,7 +34,26 @@ export default function Rule() {
           </div>
         ))}
       </div>
+      {real && (
+        <>
+          <span className="label">In real French</span>
+          <div className="card tint" style={{ gap: 8 }}>
+            <p lang="fr" style={{ fontWeight: 500 }}><Highlight text={real.line.fr} part={real.note.match} /></p>
+            <p className="small muted">{real.line.en}</p>
+            <p className="small">{real.note.text}</p>
+            <span className="xs muted">{real.classic.author}, {real.classic.title} ({real.classic.year})</span>
+            <Link to={`/start/${real.classic.slug}`} className="btn sm" style={{ alignSelf: "flex-start" }}>Read the whole fable aloud</Link>
+          </div>
+        </>
+      )}
       <Link to={`/practice/${r.id}`} className="btn primary">Practice ∞</Link>
     </div>
   );
+}
+
+/** The words the note is about, in bold scarlet inside the line. */
+function Highlight({ text, part }: { text: string; part: string }) {
+  const i = text.indexOf(part);
+  if (i < 0) return <>{text}</>;
+  return <>{text.slice(0, i)}<b style={{ color: "var(--scarlet)" }}>{part}</b>{text.slice(i + part.length)}</>;
 }

@@ -1,5 +1,7 @@
 import { Suspense, lazy, useEffect } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
+import { STARTERS, clearStart, pendingStart, rememberStart } from "./data/starters";
+import { openStarter } from "./lib/starters";
 import { setAnalyticsConsent, track, screenName } from "./lib/analytics";
 import { latestConsents } from "./lib/supabase";
 import { useAuth } from "./lib/auth";
@@ -26,6 +28,39 @@ const Profile = lazy(() => import("./screens/Profile"));
 const Privacy = lazy(() => import("./screens/Privacy"));
 const ConsentHistory = lazy(() => import("./screens/ConsentHistory"));
 const Install = lazy(() => import("./screens/Install"));
+
+/** A visitor followed "read this fable in the app": remember it and ask them to create an account. */
+function RememberStart() {
+  const { slug } = useParams();
+  const known = STARTERS.some((st) => st.slug === slug);
+  if (known) rememberStart(slug!);
+  return <Navigate to={known ? "/signup" : "/"} replace />;
+}
+
+/** A member followed the same link: open the classic now. */
+function OpenStart() {
+  const { slug } = useParams();
+  const nav = useNavigate();
+  useEffect(() => {
+    const st = STARTERS.find((s) => s.slug === slug);
+    if (!st) return void nav("/", { replace: true });
+    clearStart();
+    openStarter(st, "link").then((id) => nav(`/session/${id}`, { replace: true }), () => nav("/", { replace: true }));
+  }, [slug]);
+  return <div className="screen" style={{ alignItems: "center", paddingTop: 80 }}><Spinner /></div>;
+}
+
+/** After sign-up and login, open the classic the visitor chose before creating the account. */
+function PendingStart() {
+  const nav = useNavigate();
+  useEffect(() => {
+    const st = pendingStart();
+    if (!st) return;
+    clearStart();
+    openStarter(st, "after_signup").then((id) => nav(`/session/${id}`, { replace: true }), () => {});
+  }, []);
+  return null;
+}
 
 const NO_TABS = ["/session", "/review", "/add", "/privacy", "/consents", "/practice"];
 
@@ -65,6 +100,7 @@ export default function App() {
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/about" element={<About />} />
           <Route path="/install" element={<Install />} />
+          <Route path="/start/:slug" element={<RememberStart />} />
           <Route path="*" element={<LogIn />} />
         </Routes></Suspense>
       </div>
@@ -73,6 +109,7 @@ export default function App() {
   const showTabs = !NO_TABS.some((p) => loc.pathname.startsWith(p));
   return (
     <div className="app">
+      <PendingStart />
       <Suspense fallback={<div className="screen" style={{ alignItems: "center", paddingTop: 80 }}><Spinner /></div>}><Routes>
         <Route path="/" element={<Library />} />
         <Route path="/add" element={<AddText />} />
@@ -92,6 +129,7 @@ export default function App() {
         <Route path="/about" element={<About />} />
         <Route path="/install" element={<Install />} />
         <Route path="/consents" element={<ConsentHistory />} />
+        <Route path="/start/:slug" element={<OpenStart />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes></Suspense>
       {showTabs && <TabBar />}

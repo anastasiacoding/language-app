@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RULES, LEVELS, CATEGORY_ORDER, type Rule, type Level } from "../src/data/rules.ts";
 import { SEO } from "../src/data/seo.ts";
+import { CLASSICS, classicExample, type Classic } from "../src/data/classics.ts";
 import { readFileSync } from "node:fs";
 
 const SITE = "https://frenchlion.app";
@@ -17,7 +18,7 @@ const summary = (d: string) => d.replace(/\s*(Rule, |Clear rule, |Table, |Full t
 const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, s.lastIndexOf(" ", n - 1)) + "…");
 const levelName = (l: Level) => LEVELS.find((x) => x.id === l)!.name;
 
-const MENU: [string, string][] = [["/grammar/", "Grammar A1–B2"], ["/read-french-aloud/", "Read aloud"], ["/free-french-books/", "Free books"], ["/", "Open the app"]];
+const MENU: [string, string][] = [["/grammar/", "Grammar A1–B2"], ["/read/", "Classics"], ["/read-french-aloud/", "Read aloud"], ["/free-french-books/", "Free books"], ["/", "Open the app"]];
 
 const CSS = `
 :root{--scarlet:#a4161a;--soft:#f6e3e1;--brass:#c39a4e;--bg:#f8f5f2;--card:#fff;--line:#e8e2dc;--text:#2b1d18;--muted:#6b5850;--on:#fff3e6}
@@ -39,6 +40,7 @@ td:first-child{color:var(--muted);width:42%}tr.hl td:last-child{color:var(--scar
 ul.rules{list-style:none;padding:0;margin:0}ul.rules li{padding:10px 0;border-bottom:1px solid var(--line)}ul.rules li:last-child{border:0}
 ul.rules a{font-weight:600;text-decoration:none}ul.rules span{color:var(--muted);font-size:14px;margin-left:6px}
 .lead{background:var(--soft);border-radius:14px;padding:12px 14px;margin:14px 0}
+.poem .line{padding:10px 0;border-bottom:1px solid var(--line)}.poem .line:last-child{border:0}.poem .fr{margin:0;font-weight:600}.poem .en{margin:2px 0 0;color:var(--muted)}.poem .note{margin:6px 0 0;font-size:14px}mark{background:none;color:var(--scarlet);font-weight:700}
 footer{margin-top:40px;font-size:13px;color:var(--muted)}
 ol.steps{margin:0;padding-left:22px}ol.steps li{padding:8px 0}ul.plain{margin:0;padding-left:18px}ul.plain li{padding:6px 0}
 `;
@@ -98,6 +100,7 @@ ${r.explain.map((p) => `<p>${esc(p)}</p>`).join("\n")}
 ${table}
 <h2>Examples</h2>
 <div class="card">${r.examples.map(([fr, en]) => `<p class="ex" lang="fr"><span class="fr">${esc(fr)}</span><br /><span class="en" lang="en">${esc(en)}</span></p>`).join("")}</div>
+${realFrench(r.id)}
 <a class="cta" href="/#/grammar/${r.id}">Practice ${esc(r.title.toLowerCase())} with free exercises</a>
 <p class="small" style="text-align:center">Endless exercises in the French Lion app. You need a free account: no ads, no subscription. Works on iPhone, Android and computers.</p>
 <div class="pager"><span>${prev ? `← <a href="/grammar/${prev.id}/">${esc(prev.title)}</a>` : ""}</span><span>${next ? `<a href="/grammar/${next.id}/">${esc(next.title)}</a> →` : ""}</span></div>`;
@@ -194,7 +197,7 @@ function freeBooksPage() {
 </ul></div>
 <h2>Ideas to start with</h2>
 <ul>
-<li><b>What French children learn at school:</b> the fables of Jean de La Fontaine, short poems every French person knows by heart. Two of them are ready in the app. A first taste of French culture, in 17th-century verse.</li>
+<li><b>What French children learn at school:</b> the fables of Jean de La Fontaine, short poems every French person knows by heart. Two of them are ready in the app, and you can <a href="/read/">read them here with an English translation</a>. A first taste of French culture, in 17th-century verse.</li>
 <li><b>Fairy tales:</b> Charles Perrault.</li>
 <li><b>Short stories:</b> Guy de Maupassant, Alphonse Daudet’s <i lang="fr">Lettres de mon moulin</i>.</li>
 <li><b>Adventure:</b> Jules Verne, Alexandre Dumas.</li>
@@ -210,6 +213,114 @@ ${SIGNUP}`;
   });
 }
 
+
+// ───────── Classics: open pages with translation and grammar ─────────
+const ruleTitle = (id: string) => RULES.find((r) => r.id === id)?.title ?? id;
+const hl = (text: string, parts: string[]) => {
+  let out = esc(text);
+  for (const p of parts) out = out.replace(esc(p), `<mark>${esc(p)}</mark>`);
+  return out;
+};
+const readCta = (c: Classic) => `<a class="cta" href="/#/start/${c.slug}">Read ${esc(c.title)} aloud in French Lion</a>
+<p class="small" style="text-align:center">Free account, no ads. Read it line by line, get a reading score, then translate and retell it by voice.</p>`;
+
+/** "In real French" on a rule page: a line from a classic that uses the rule. */
+function realFrench(ruleId: string) {
+  const ex = classicExample(ruleId);
+  if (!ex) return "";
+  const { classic: c, line, note } = ex;
+  return `<h2>In real French</h2>
+<div class="card"><p class="ex" lang="fr"><span class="fr">${hl(line.fr, [note.match])}</span><br /><span class="en" lang="en">${esc(line.en)}</span></p>
+<p class="small" style="margin:8px 0 0">${esc(note.text)}</p>
+<p class="small" style="margin:8px 0 0">From <a href="/read/${c.slug}/"><i lang="fr">${esc(c.title)}</i></a>, ${esc(c.author)} (${c.year}): read the whole fable with an English translation →</p></div>`;
+}
+
+// IPA for the words to know, from the same dictionary the app uses.
+const ipaCache: Record<string, Record<string, string>> = {};
+function ipaWord(w: string): string | null {
+  const k = (w.toLowerCase().replace(/œ/g, "o").replace(/æ/g, "a").normalize("NFD").replace(/[^a-z]/g, "") + "__").slice(0, 2);
+  try {
+    ipaCache[k] ??= JSON.parse(readFileSync(join("public", "ipa", `${k}.json`), "utf8"));
+  } catch {
+    return null;
+  }
+  const v = ipaCache[k][w.toLowerCase()];
+  return v ? v.split(",")[0].replace(/ʼ/g, "").trim() : null;
+}
+function ipaPhrase(phrase: string): string | null {
+  const first = phrase.split(",")[0].trim().replace(/^(le|la|les|un|une) /, "").replace(/^l’/, "");
+  const parts = first.split(/\s+/).map(ipaWord);
+  return parts.every(Boolean) ? parts.join(" ") : null;
+}
+
+function classicPage(c: Classic) {
+  const path = `/read/${c.slug}/`;
+  const title = `${c.title}: French text, English translation and grammar`;
+  const description = clip(`${c.title} by ${c.author} (${c.year}), line by line with an English translation, grammar notes and the words to know. Then read it aloud.`, 155);
+  const rules = [...new Set(c.lines.flatMap((l) => (l.notes ?? []).map((n) => n.rule).filter(Boolean) as string[]))];
+  const body = `
+<nav class="crumbs"><a href="/read/">Classic French texts</a> › ${esc(c.author)}</nav>
+<h1 lang="fr">${esc(c.title)}</h1>
+<p><span class="tag">${esc(c.author)}, ${c.year}</span><span class="tag">${esc(c.level)}</span></p>
+<p>${esc(c.intro)}</p>
+<p class="small">Highlighted words have a grammar note under the line. The English translation is ours and stays close to the French.</p>
+<h2>The text, line by line</h2>
+<div class="card poem">${c.lines
+    .map(
+      (l) => `<div class="line"><p class="fr" lang="fr">${hl(l.fr, (l.notes ?? []).map((n) => n.match))}</p><p class="en">${esc(l.en)}</p>${(l.notes ?? [])
+        .map((n) => `<p class="note"><b lang="fr">${esc(n.match)}</b>: ${esc(n.text)}${n.rule ? ` <a href="/grammar/${n.rule}/">${esc(ruleTitle(n.rule))} →</a>` : ""}</p>`)
+        .join("")}</div>`,
+    )
+    .join("")}</div>
+<h2>Words to know</h2>
+<div class="card"><table>${c.words
+    .map(([w, m]) => {
+      const ipa = ipaPhrase(w);
+      return `<tr><td lang="fr"><b>${esc(w)}</b>${ipa ? `<br /><span class="small">/${esc(ipa)}/</span>` : ""}</td><td>${esc(m)}</td></tr>`;
+    })
+    .join("")}</table></div>
+<h2>The moral</h2>
+<p>${esc(c.moral)}</p>
+<h2>Grammar in this fable</h2>
+<div class="card"><ul class="rules">${rules.map((id) => `<li><a href="/grammar/${id}/">${esc(ruleTitle(id))}</a></li>`).join("")}</ul></div>
+${readCta(c)}`;
+  return page({
+    path,
+    title,
+    description,
+    body,
+    jsonld: [
+      {
+        "@context": "https://schema.org", "@type": "CreativeWork", name: c.title, inLanguage: "fr", datePublished: String(c.year),
+        author: { "@type": "Person", name: c.author }, isAccessibleForFree: true, url: SITE + path, description,
+        workTranslation: { "@type": "CreativeWork", inLanguage: "en", name: `${c.title} (English translation)` },
+      },
+      {
+        "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Classic French texts", item: SITE + "/read/" },
+          { "@type": "ListItem", position: 2, name: c.title, item: SITE + path },
+        ],
+      },
+    ],
+  });
+}
+
+function classicsHub() {
+  const body = `
+<h1>Classic French texts to read aloud</h1>
+<p>Short classics that every French person knows, with the French text, an English translation line by line, grammar notes linked to the rules, and the words to know. Read them here, then read them aloud in the app.</p>
+<div class="card"><ul class="rules">${CLASSICS.map((c) => `<li><a href="/read/${c.slug}/" lang="fr">${esc(c.title)}</a><span>${esc(c.author)}, ${c.year} · ${esc(c.level)}</span></li>`).join("")}</ul></div>
+<p>More texts are free in the app’s library, from <a href="/free-french-books/">Wikisource and Project Gutenberg</a>.</p>
+<a class="cta" href="/#/signup">Create a free account</a>`;
+  return page({
+    path: "/read/",
+    title: "Classic French texts with English translation and grammar",
+    description: "French classics every French person knows, with the text, an English translation line by line, grammar notes and the words to know. Free.",
+    body,
+    jsonld: [{ "@context": "https://schema.org", "@type": "CollectionPage", name: "Classic French texts to read aloud", url: SITE + "/read/" }],
+  });
+}
+
 // Same order as in the app: by level, then category.
 const ordered = LEVELS.flatMap((lv) => RULES.filter((r) => r.level === lv.id).sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)));
 
@@ -220,6 +331,13 @@ ordered.forEach((r, i) => {
   writeFileSync(join(OUT, "grammar", r.id, "index.html"), rulePage(r, ordered[i - 1], ordered[i + 1]));
 });
 
+mkdirSync(join(OUT, "read"), { recursive: true });
+writeFileSync(join(OUT, "read", "index.html"), classicsHub());
+for (const c of CLASSICS) {
+  mkdirSync(join(OUT, "read", c.slug), { recursive: true });
+  writeFileSync(join(OUT, "read", c.slug, "index.html"), classicPage(c));
+}
+
 for (const [dir, html] of [["read-french-aloud", readAloudPage()], ["free-french-books", freeBooksPage()]]) {
   mkdirSync(join(OUT, dir), { recursive: true });
   writeFileSync(join(OUT, dir, "index.html"), html);
@@ -229,6 +347,8 @@ const urls = [
   { loc: "/", freq: "weekly", pri: "1.0" },
   { loc: "/read-french-aloud/", freq: "monthly", pri: "0.9" },
   { loc: "/free-french-books/", freq: "monthly", pri: "0.9" },
+  { loc: "/read/", freq: "monthly", pri: "0.9" },
+  ...CLASSICS.map((c) => ({ loc: `/read/${c.slug}/`, freq: "monthly", pri: "0.8" })),
   { loc: "/grammar/", freq: "monthly", pri: "0.9" },
   ...ordered.map((r) => ({ loc: `/grammar/${r.id}/`, freq: "monthly", pri: "0.7" })),
 ];
@@ -236,7 +356,7 @@ const urls = [
 const llms = readFileSync(join(OUT, "llms.txt"), "utf8").trimEnd();
 writeFileSync(
   join(OUT, "llms.txt"),
-  `${llms}\n\n## Grammar rules (one-line answers)\n${ordered.map((r) => `- [${SEO[r.id]?.title ?? r.title}](${SITE}/grammar/${r.id}/): ${summary(SEO[r.id]?.desc ?? r.explain[0])}`).join("\n")}\n`,
+  `${llms}\n\n## Classic French texts with English translation and grammar notes\n${CLASSICS.map((c) => `- [${c.title}, ${c.author} (${c.year})](${SITE}/read/${c.slug}/): ${c.intro}`).join("\n")}\n\n## Grammar rules (one-line answers)\n${ordered.map((r) => `- [${SEO[r.id]?.title ?? r.title}](${SITE}/grammar/${r.id}/): ${summary(SEO[r.id]?.desc ?? r.explain[0])}`).join("\n")}\n`,
 );
 
 writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
