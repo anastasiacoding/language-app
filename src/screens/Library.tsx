@@ -43,6 +43,7 @@ export default function Library() {
     return (
       <>
         <span className="label">{first ? "Start with a French classic" : "French classics"}</span>
+        <p className="small muted" style={{ margin: 0 }}>Short poems every French child learns at school: a first taste of French culture. They’re written in 17th-century verse, so expect a few old words.</p>
         {left.map((st) => (
           <button key={st.title} className="card" style={{ textAlign: "left", cursor: "pointer", gap: 6 }} onClick={() => onAdd(st)} disabled={!!adding}>
             <div className="row between" style={{ gap: 8 }}>
@@ -50,7 +51,7 @@ export default function Library() {
               <span className="chip">{adding === st.title ? "Adding…" : "Free"}</span>
             </div>
             <span className="small muted">{st.blurb}</span>
-            <span className="xs muted">La Fontaine, 1668 · {st.content.split(/\s+/).length} words</span>
+            <span className="xs muted">La Fontaine, 1668 · {st.content.split(/\s+/).length} words · classic verse</span>
           </button>
         ))}
       </>

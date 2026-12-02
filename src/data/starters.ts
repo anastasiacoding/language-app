@@ -12,7 +12,7 @@ export const STARTERS: Starter[] = [
   {
     title: "La Cigale et la Fourmi",
     source: "Jean de La Fontaine, Fables, 1668 · Wikisource",
-    blurb: "The first fable French children learn by heart at school. The carefree cicada sang all summer; now it’s winter.",
+    blurb: "French children learn this fable by heart at school, so every French person knows it. The carefree cicada sang all summer; now it’s winter.",
     content: `La Cigale, ayant chanté
 Tout l’été,
 Se trouva fort dépourvue
@@ -39,7 +39,7 @@ Eh bien ! dansez maintenant. »`,
   {
     title: "Le Corbeau et le Renard",
     source: "Jean de La Fontaine, Fables, 1668 · Wikisource",
-    blurb: "Every French person can recite “Maître Corbeau, sur un arbre perché…”. A clever fox, a vain crow and a cheese.",
+    blurb: "Learned by heart in every French school: ask anyone to finish “Maître Corbeau, sur un arbre perché…”. A clever fox, a vain crow and a cheese.",
     content: `Maître Corbeau, sur un arbre perché,
 Tenait en son bec un fromage.
 Maître Renard, par l’odeur alléché,

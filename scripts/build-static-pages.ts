@@ -194,7 +194,8 @@ function freeBooksPage() {
 </ul></div>
 <h2>Ideas to start with</h2>
 <ul>
-<li><b>Short and gentle:</b> fables by Jean de La Fontaine, fairy tales by Charles Perrault.</li>
+<li><b>What French children learn at school:</b> the fables of Jean de La Fontaine, short poems every French person knows by heart. Two of them are ready in the app. A first taste of French culture, in 17th-century verse.</li>
+<li><b>Fairy tales:</b> Charles Perrault.</li>
 <li><b>Short stories:</b> Guy de Maupassant, Alphonse Daudet’s <i lang="fr">Lettres de mon moulin</i>.</li>
 <li><b>Adventure:</b> Jules Verne, Alexandre Dumas.</li>
 <li><b>The big classics:</b> Victor Hugo, Émile Zola, Gustave Flaubert.</li>
