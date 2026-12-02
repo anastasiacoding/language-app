@@ -17,8 +17,9 @@ export default function Rule() {
         <div className="card flat">
           {r.table.map(([a, b, hl]) => (
             <div className="list-row" key={a} style={{ cursor: "default" }}>
-              <span className="grow small" style={{ fontWeight: 600 }}>{a}</span>
-              <span style={{ fontWeight: 700, color: hl ? "var(--scarlet)" : "var(--text)", textAlign: "right" }}>{b}</span>
+              {/* The label keeps its width; a long value wraps instead of sliding over it. */}
+              <span className="small" style={{ fontWeight: 600, flex: "0 0 auto", maxWidth: "38%" }}>{a}</span>
+              <span style={{ fontWeight: 700, color: hl ? "var(--scarlet)" : "var(--text)", textAlign: "right", flex: "1 1 0", minWidth: 0, overflowWrap: "anywhere" }}>{b}</span>
             </div>
           ))}
         </div>
