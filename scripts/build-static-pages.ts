@@ -4,12 +4,16 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RULES, LEVELS, CATEGORY_ORDER, type Rule, type Level } from "../src/data/rules.ts";
+import { SEO } from "../src/data/seo.ts";
+import { readFileSync } from "node:fs";
 
 const SITE = "https://frenchlion.app";
 const OUT = "dist";
 const today = new Date().toISOString().slice(0, 10);
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** The answer part of a description, without the closing "examples and free exercises" line. */
+const summary = (d: string) => d.replace(/\s*(Rule, |Clear rule, |Table, |Full table, |Examples|With examples|Endings|Key forms|Common verbs|The full list|The most common)[^.]*exercises\.$/, "").replace(/\s*Free exercises\.$/, "");
 const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, s.lastIndexOf(" ", n - 1)) + "…");
 const levelName = (l: Level) => LEVELS.find((x) => x.id === l)!.name;
 
@@ -34,6 +38,7 @@ td:first-child{color:var(--muted);width:42%}tr.hl td:last-child{color:var(--scar
 .pager{display:flex;justify-content:space-between;gap:12px;margin-top:28px;font-size:15px}
 ul.rules{list-style:none;padding:0;margin:0}ul.rules li{padding:10px 0;border-bottom:1px solid var(--line)}ul.rules li:last-child{border:0}
 ul.rules a{font-weight:600;text-decoration:none}ul.rules span{color:var(--muted);font-size:14px;margin-left:6px}
+.lead{background:var(--soft);border-radius:14px;padding:12px 14px;margin:14px 0}
 footer{margin-top:40px;font-size:13px;color:var(--muted)}
 ol.steps{margin:0;padding-left:22px}ol.steps li{padding:8px 0}ul.plain{margin:0;padding-left:18px}ul.plain li{padding:6px 0}
 `;
@@ -77,8 +82,9 @@ ${opts.body}
 
 function rulePage(r: Rule, prev?: Rule, next?: Rule) {
   const path = `/grammar/${r.id}/`;
-  const title = `${r.title} in French (${r.short}): rule, examples and exercises · ${r.level}`;
-  const description = clip(`${r.level} French grammar: ${r.title.toLowerCase()} (${r.short}). ${r.explain[0]}`, 158);
+  const seo = SEO[r.id];
+  const title = seo?.title ?? `${r.title} in French (${r.short}) · ${r.level}`;
+  const description = seo?.desc ?? clip(`${r.level} French grammar: ${r.title.toLowerCase()} (${r.short}). ${r.explain[0]}`, 155);
   const table = r.table
     ? `<h2>At a glance</h2><div class="card"><table>${r.table.map(([a, b, hl]) => `<tr${hl ? ' class="hl"' : ""}><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</table></div>`
     : "";
@@ -86,6 +92,7 @@ function rulePage(r: Rule, prev?: Rule, next?: Rule) {
 <nav class="crumbs"><a href="/grammar/">French grammar</a> › ${r.level} ${esc(levelName(r.level))}</nav>
 <h1>${esc(r.title)} <span style="color:var(--muted);font-weight:500">· ${esc(r.short)}</span></h1>
 <p><span class="tag">${r.level}</span><span class="tag">${esc(r.category)}</span></p>
+<p class="lead"><b>In short:</b> ${esc(summary(description))}</p>
 <h2>The rule</h2>
 ${r.explain.map((p) => `<p>${esc(p)}</p>`).join("\n")}
 ${table}
@@ -123,8 +130,8 @@ ${sections}
 <a class="cta" href="/">Practice French grammar for free</a>`;
   return page({
     path: "/grammar/",
-    title: `French grammar A1–B2: ${RULES.length} rules with examples and free exercises · French Lion`,
-    description: `${RULES.length} French grammar rules from A1 to B2 explained in plain English with tables and examples: articles, passé composé, imparfait, subjonctif, pronouns, si clauses. Free exercises.`,
+    title: `French grammar A1–B2: all ${RULES.length} rules explained, with exercises`,
+    description: `All ${RULES.length} French grammar rules A1–B2 in plain English, with tables and examples: passé composé, subjonctif, pronouns and more.`,
     body,
     jsonld: [{ "@context": "https://schema.org", "@type": "CollectionPage", name: "French grammar from A1 to B2", url: SITE + "/grammar/" }],
   });
@@ -224,6 +231,13 @@ const urls = [
   { loc: "/grammar/", freq: "monthly", pri: "0.9" },
   ...ordered.map((r) => ({ loc: `/grammar/${r.id}/`, freq: "monthly", pri: "0.7" })),
 ];
+// llms.txt for AI assistants: every rule with its one-line answer.
+const llms = readFileSync(join(OUT, "llms.txt"), "utf8").trimEnd();
+writeFileSync(
+  join(OUT, "llms.txt"),
+  `${llms}\n\n## Grammar rules (one-line answers)\n${ordered.map((r) => `- [${SEO[r.id]?.title ?? r.title}](${SITE}/grammar/${r.id}/): ${summary(SEO[r.id]?.desc ?? r.explain[0])}`).join("\n")}\n`,
+);
+
 writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${SITE}${u.loc}</loc><lastmod>${today}</lastmod><changefreq>${u.freq}</changefreq><priority>${u.pri}</priority></url>`).join("\n")}
