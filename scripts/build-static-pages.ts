@@ -42,6 +42,11 @@ ul.rules{list-style:none;padding:0;margin:0}ul.rules li{padding:10px 0;border-bo
 ul.rules a{font-weight:600;text-decoration:none}ul.rules span{color:var(--muted);font-size:14px;margin-left:6px}
 .lead{background:var(--soft);border-radius:14px;padding:12px 14px;margin:14px 0}
 .poem .line{padding:10px 0;border-bottom:1px solid var(--line)}.poem .line:last-child{border:0}.poem .fr{margin:0;font-weight:600}.poem .en{margin:2px 0 0;color:var(--muted)}.poem .note{margin:6px 0 0;font-size:14px}mark{background:none;color:var(--scarlet);font-weight:700}
+.extras-head{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin:34px 0 16px}.extras-head::before,.extras-head::after{content:"";flex:1;height:1px;background:var(--line)}
+.xlabel{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}.xlabel.brass{color:#8a6a2c}
+.quote{margin:0 0 22px;padding:14px 16px 12px;background:#f4ecdc;border-left:3px solid var(--brass);border-radius:4px 14px 14px 4px}
+.quote blockquote{margin:0 0 6px;font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:18px;line-height:1.45}.quote-en{margin:0 0 6px;font-size:14px;color:var(--muted)}.quote-note{margin:0 0 6px;font-size:14px}.quote-foot{margin:0;font-size:13px;color:var(--muted)}
+.faq details{border-top:1px solid var(--line)}.faq details:last-child{border-bottom:1px solid var(--line)}.faq summary{list-style:none;cursor:pointer;padding:12px 28px 12px 0;position:relative;font-weight:600}.faq summary::-webkit-details-marker{display:none}.faq summary::after{content:"+";position:absolute;right:4px;top:9px;font-size:20px;font-weight:400;color:var(--muted)}.faq details[open] summary::after{content:"–"}.faq details p{margin:0 0 12px;font-size:15px}
 footer{margin-top:40px;font-size:13px;color:var(--muted)}
 ol.steps{margin:0;padding-left:22px}ol.steps li{padding:8px 0}ul.plain{margin:0;padding-left:18px}ul.plain li{padding:6px 0}
 `;
@@ -101,10 +106,11 @@ ${r.explain.map((p) => `<p>${esc(p)}</p>`).join("\n")}
 ${table}
 <h2>Examples</h2>
 <div class="card">${r.examples.map(([fr, en]) => `<p class="ex" lang="fr"><span class="fr">${esc(fr)}</span><br /><span class="en" lang="en">${esc(en)}</span></p>`).join("")}</div>
-${realFrench(r.id)}
-${FAQ[r.id] ? `<h2>Common questions</h2>${FAQ[r.id].map(([q, a]) => `<div class="card"><h3 style="margin:0 0 6px;font-size:17px">${esc(q)}</h3><p style="margin:0">${esc(a)}</p></div>`).join("")}` : ""}
 <a class="cta" href="/#/grammar/${r.id}">Practice ${esc(r.title.toLowerCase())} with free exercises</a>
 <p class="small" style="text-align:center">Endless exercises in the French Lion app. You need a free account: no ads, no subscription. Works on iPhone, Android and computers.</p>
+${classicExample(r.id) || FAQ[r.id] ? `<div class="extras-head"><span>Go further</span></div>` : ""}
+${realFrench(r.id)}
+${FAQ[r.id] ? `<section class="faq"><h2 class="xlabel">Common questions</h2>${FAQ[r.id].map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>` : ""}
 <div class="pager"><span>${prev ? `← <a href="/grammar/${prev.id}/">${esc(prev.title)}</a>` : ""}</span><span>${next ? `<a href="/grammar/${next.id}/">${esc(next.title)}</a> →` : ""}</span></div>`;
   const jsonld = [
     {
@@ -234,10 +240,11 @@ function realFrench(ruleId: string) {
   const ex = classicExample(ruleId);
   if (!ex) return "";
   const { classic: c, line, note } = ex;
-  return `<h2>In real French</h2>
-<div class="card"><p class="ex" lang="fr"><span class="fr">${hl(line.fr, [note.match])}</span><br /><span class="en" lang="en">${esc(line.en)}</span></p>
-<p class="small" style="margin:8px 0 0">${esc(note.text)}</p>
-<p class="small" style="margin:8px 0 0">From <a href="/read/${c.slug}/"><i lang="fr">${esc(c.title)}</i></a>, ${esc(c.author)} (${c.year}): read the whole fable with an English translation →</p></div>`;
+  return `<figure class="quote"><figcaption class="xlabel brass">In real French</figcaption>
+<blockquote lang="fr">${hl(line.fr, [note.match])}</blockquote>
+<p class="quote-en">${esc(line.en)}</p>
+<p class="quote-note">${esc(note.text)}</p>
+<p class="quote-foot">${esc(c.author)}, <i lang="fr">${esc(c.title)}</i>, ${c.year} · <a href="/read/${c.slug}/">Read the whole fable with a translation →</a></p></figure>`;
 }
 
 // IPA for the words to know, from the same dictionary the app uses.

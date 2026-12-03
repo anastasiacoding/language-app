@@ -35,30 +35,35 @@ export default function Rule() {
           </div>
         ))}
       </div>
-      {real && (
-        <>
-          <span className="label">In real French</span>
-          <div className="card tint" style={{ gap: 8 }}>
-            <p lang="fr" style={{ fontWeight: 500 }}><Highlight text={real.line.fr} part={real.note.match} /></p>
-            <p className="small muted">{real.line.en}</p>
-            <p className="small">{real.note.text}</p>
-            <span className="xs muted">{real.classic.author}, {real.classic.title} ({real.classic.year})</span>
-            <Link to={`/start/${real.classic.slug}`} className="btn sm" style={{ alignSelf: "flex-start" }}>Read the whole fable aloud</Link>
-          </div>
-        </>
-      )}
-      {FAQ[r.id] && (
-        <>
-          <span className="label">Common questions</span>
-          {FAQ[r.id].map(([q, a]) => (
-            <div key={q} className="card" style={{ gap: 4 }}>
-              <b>{q}</b>
-              <p className="small">{a}</p>
-            </div>
-          ))}
-        </>
-      )}
       <Link to={`/practice/${r.id}`} className="btn primary">Practice ∞</Link>
+      {(real || FAQ[r.id]) && (
+        <div className="extras">
+          <div className="extras-head"><span>Go further</span></div>
+          {real && (
+            <figure className="quote">
+              <figcaption className="quote-label">In real French</figcaption>
+              <blockquote lang="fr"><Highlight text={real.line.fr} part={real.note.match} /></blockquote>
+              <p className="quote-en">{real.line.en}</p>
+              <p className="quote-note">{real.note.text}</p>
+              <div className="quote-foot">
+                <span>{real.classic.author}, <i lang="fr">{real.classic.title}</i>, {real.classic.year}</span>
+                <Link to={`/start/${real.classic.slug}`}>Read the fable aloud →</Link>
+              </div>
+            </figure>
+          )}
+          {FAQ[r.id] && (
+            <div className="faq">
+              <span className="faq-label">Common questions</span>
+              {FAQ[r.id].map(([q, a]) => (
+                <details key={q}>
+                  <summary>{q}</summary>
+                  <p>{a}</p>
+                </details>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
