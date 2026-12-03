@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import { classicExample } from "../data/classics";
+import { FAQ } from "../data/faq";
 import { RULE_MAP } from "../data/rules";
 import { useFavorites } from "../lib/favorites";
 import { Header, Star } from "../components/ui";
@@ -44,6 +45,17 @@ export default function Rule() {
             <span className="xs muted">{real.classic.author}, {real.classic.title} ({real.classic.year})</span>
             <Link to={`/start/${real.classic.slug}`} className="btn sm" style={{ alignSelf: "flex-start" }}>Read the whole fable aloud</Link>
           </div>
+        </>
+      )}
+      {FAQ[r.id] && (
+        <>
+          <span className="label">Common questions</span>
+          {FAQ[r.id].map(([q, a]) => (
+            <div key={q} className="card" style={{ gap: 4 }}>
+              <b>{q}</b>
+              <p className="small">{a}</p>
+            </div>
+          ))}
         </>
       )}
       <Link to={`/practice/${r.id}`} className="btn primary">Practice ∞</Link>

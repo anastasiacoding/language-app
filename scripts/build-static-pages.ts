@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RULES, LEVELS, CATEGORY_ORDER, type Rule, type Level } from "../src/data/rules.ts";
 import { SEO } from "../src/data/seo.ts";
+import { FAQ } from "../src/data/faq.ts";
 import { CLASSICS, classicExample, type Classic } from "../src/data/classics.ts";
 import { readFileSync } from "node:fs";
 
@@ -101,6 +102,7 @@ ${table}
 <h2>Examples</h2>
 <div class="card">${r.examples.map(([fr, en]) => `<p class="ex" lang="fr"><span class="fr">${esc(fr)}</span><br /><span class="en" lang="en">${esc(en)}</span></p>`).join("")}</div>
 ${realFrench(r.id)}
+${FAQ[r.id] ? `<h2>Common questions</h2>${FAQ[r.id].map(([q, a]) => `<div class="card"><h3 style="margin:0 0 6px;font-size:17px">${esc(q)}</h3><p style="margin:0">${esc(a)}</p></div>`).join("")}` : ""}
 <a class="cta" href="/#/grammar/${r.id}">Practice ${esc(r.title.toLowerCase())} with free exercises</a>
 <p class="small" style="text-align:center">Endless exercises in the French Lion app. You need a free account: no ads, no subscription. Works on iPhone, Android and computers.</p>
 <div class="pager"><span>${prev ? `← <a href="/grammar/${prev.id}/">${esc(prev.title)}</a>` : ""}</span><span>${next ? `<a href="/grammar/${next.id}/">${esc(next.title)}</a> →` : ""}</span></div>`;
@@ -117,6 +119,9 @@ ${realFrench(r.id)}
         { "@type": "ListItem", position: 2, name: r.title, item: SITE + path },
       ],
     },
+    ...(FAQ[r.id]
+      ? [{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQ[r.id].map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) }]
+      : []),
   ];
   return page({ path, title, description, body, jsonld });
 }
@@ -356,7 +361,7 @@ const urls = [
 const llms = readFileSync(join(OUT, "llms.txt"), "utf8").trimEnd();
 writeFileSync(
   join(OUT, "llms.txt"),
-  `${llms}\n\n## Classic French texts with English translation and grammar notes\n${CLASSICS.map((c) => `- [${c.title}, ${c.author} (${c.year})](${SITE}/read/${c.slug}/): ${c.intro}`).join("\n")}\n\n## Grammar rules (one-line answers)\n${ordered.map((r) => `- [${SEO[r.id]?.title ?? r.title}](${SITE}/grammar/${r.id}/): ${summary(SEO[r.id]?.desc ?? r.explain[0])}`).join("\n")}\n`,
+  `${llms}\n\n## Common questions\n${Object.entries(FAQ).flatMap(([id, qs]) => qs.map(([q, a]) => `- ${q} ${a} (${SITE}/grammar/${id}/)`)).join("\n")}\n\n## Classic French texts with English translation and grammar notes\n${CLASSICS.map((c) => `- [${c.title}, ${c.author} (${c.year})](${SITE}/read/${c.slug}/): ${c.intro}`).join("\n")}\n\n## Grammar rules (one-line answers)\n${ordered.map((r) => `- [${SEO[r.id]?.title ?? r.title}](${SITE}/grammar/${r.id}/): ${summary(SEO[r.id]?.desc ?? r.explain[0])}`).join("\n")}\n`,
 );
 
 writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
