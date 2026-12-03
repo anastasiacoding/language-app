@@ -137,9 +137,10 @@ export function LogIn() {
       </div>
 
       {!standalone && (
-        <div className="card tint" style={{ marginTop: 6, gap: 6 }}>
+        <div className="card tint soon">
           <b className="small">Coming soon to the App Store and Google Play</b>
-          <p className="small" style={{ margin: 0 }}>For now, add French Lion to your phone’s home screen: it opens like a regular app. <Link to="/install" style={{ fontWeight: 600 }}>How to install</Link></p>
+          <p className="small">Until then, add French Lion to your home screen. It opens like a regular app.</p>
+          <Link to="/install" className="btn sm">How to install</Link>
         </div>
       )}
       <ExploreLinks />
@@ -152,9 +153,9 @@ export function ExploreLinks() {
   const base = import.meta.env.BASE_URL;
   const links: [string, string][] = [[base + "grammar/", "French grammar A1–B2"], [base + "read/", "Classic French texts"], [base + "read-french-aloud/", "Read French aloud"], [base + "free-french-books/", "Free French books"]];
   return (
-    <nav aria-label="Explore" className="center xs" style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "6px 14px" }}>
-      {links.map(([href, label]) => <a key={href} href={href} style={{ color: "var(--muted)" }}>{label}</a>)}
-      <Link to="/about" style={{ color: "var(--muted)" }}>About the app</Link>
+    <nav aria-label="Explore" className="explore">
+      {links.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
+      <Link to="/about" className="wide">About the app</Link>
     </nav>
   );
 }
