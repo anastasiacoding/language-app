@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase, type WordRow } from "../lib/supabase";
-import { speechSupported, startRecognition, type Recorder } from "../lib/speech";
+import { speechSupported, startRecognition, speechTrace, type Recorder } from "../lib/speech";
 import { similar, tokenize } from "../lib/score";
 import { ipa } from "../lib/ipa";
 import { Header, Icon, Pron, Spinner, Wave, useMeaning } from "../components/ui";
@@ -40,7 +40,8 @@ export default function Review() {
   const [outcome, setOutcome] = useState<Outcome>(null);
   const [typing, setTyping] = useState(!speechSupported());
   const [typed, setTyped] = useState("");
-  const [quiet, setQuiet] = useState(false); // listening for a while and nothing heard
+  const [quiet, setQuiet] = useState(false);
+  const [trace, setTrace] = useState(""); // listening for a while and nothing heard
   const [said, setSaid] = useState(0); // pronunciation right
   const [meant, setMeant] = useState(0); // meaning right
   const rec = useRef<Recorder | null>(null);
@@ -106,6 +107,10 @@ export default function Review() {
     const answer = ((await r?.stop()) ?? heardRef.current).trim();
     setHeard(answer);
     if (!answer) {
+      track("mic_empty", "review/" + step, speechTrace());
+      setTrace(speechTrace());
+      // Don't block the word on a deaf microphone: the meaning can always be typed.
+      if (step === "mean") setTyping(true);
       setMicErr(
         step === "say" && w && w.word.length <= 4
           ? `We didn’t hear anything. Short words are hard for speech recognition: say it twice, a little slower (“${w.word}… ${w.word}”), or skip.`
@@ -196,6 +201,7 @@ export default function Review() {
 
       {heard && <p className="small muted center" style={{ fontStyle: "italic" }}>“{heard}”</p>}
       {micErr && <p className="err center">{micErr}</p>}
+      {micErr && trace && <p className="xs muted center" style={{ wordBreak: "break-word" }}>Mic log: {trace}</p>}
 
       {outcome !== null ? (
         <>

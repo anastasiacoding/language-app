@@ -24,6 +24,12 @@ interface Handlers {
 
 // Only one recognizer may run at a time: a forgotten one keeps the microphone busy.
 let active: Recorder | null = null;
+
+/** What the browser did during the last recording, for the on-screen hint when nothing was heard. */
+let trace: string[] = [];
+let traceStart = 0;
+const mark = (e: string) => { trace.push(`${e} ${((Date.now() - traceStart) / 1000).toFixed(1)}s`); if (trace.length > 24) trace.shift(); };
+export const speechTrace = () => trace.join(" · ");
 let lastEnd = 0;
 
 /**
@@ -33,6 +39,9 @@ let lastEnd = 0;
 export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], onError?: Handlers["onError"], onAutoEnd?: Handlers["onAutoEnd"]): Recorder {
   // iPhone needs a moment to release the microphone after the previous recognizer
   const hadPrevious = !!active || Date.now() - lastEnd < 400;
+  trace = [];
+  traceStart = Date.now();
+  mark(`${lang}${(navigator as any).standalone || matchMedia("(display-mode: standalone)").matches ? " app" : " browser"}`);
   active?.abort();
   const w = window as any;
   const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
@@ -73,10 +82,14 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
+    rec.onsoundstart = () => mark("sound");
+    rec.onspeechstart = () => mark("speech");
     rec.onaudiostart = () => {
+      mark("audio");
       audioStarted = true;
     };
     rec.onresult = (e: any) => {
+      if (!finalText && !interim) mark("result");
       let live = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
@@ -88,6 +101,7 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
       onUpdate(finalText, interim);
     };
     rec.onerror = (e: any) => {
+      mark("error:" + e.error);
       if (stopped) return;
       if (e.error !== "no-speech" && e.error !== "aborted") track("mic_error", "speech", String(e.error));
       switch (e.error) {
@@ -113,6 +127,7 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
       }
     };
     rec.onend = () => {
+      mark("end");
       // Safari sometimes never marks the last words as final: keep them.
       if (interim) {
         finalText += (finalText ? " " : "") + interim;
@@ -144,6 +159,7 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
         }
       }, busyRetries ? 500 : 200);
     };
+    mark("start");
     rec.start();
   };
 
@@ -207,12 +223,14 @@ async function wakeMicrophone(): Promise<void> {
       md.getUserMedia({ audio: true }),
       new Promise<null>((r) => setTimeout(() => r(null), 2500)),
     ]);
-    if (!stream) return;
+    if (!stream) return void mark("wake-timeout");
+    mark("wake");
     stream.getTracks().forEach((t) => t.stop());
     wakeCount++;
     // Give the system a moment to hand the microphone back before recognition opens it.
     await new Promise((r) => setTimeout(r, 120));
-  } catch {
+  } catch (e: any) {
+    mark("wake-fail:" + (e?.name ?? "?"));
     /* permission refused or no microphone: recognition will report it */
   }
 }

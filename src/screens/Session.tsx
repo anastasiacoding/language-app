@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase, latestConsents, setConsent, saveWords, type TextRow } from "../lib/supabase";
-import { speechSupported, startRecognition, type Recorder } from "../lib/speech";
+import { speechTrace, speechSupported, startRecognition, type Recorder } from "../lib/speech";
 import { scoreReading, scoreRetelling, scoreTranslation, splitPassages, tokenize, retellKeywords, type RetellResult } from "../lib/score";
 import { checkGrammar } from "../lib/books";
 import { translateFrEn, translateLong } from "../lib/translate";
@@ -159,7 +159,9 @@ export default function Session() {
     setHeard(said);
     finishing.current = false;
     if (!said.trim()) {
-      setErr("We didn’t hear anything. Tap the microphone and speak a little closer to the phone.");
+      const t = speechTrace();
+      track("mic_empty", "session", t);
+      setErr(`We didn’t hear anything. Tap the microphone and speak a little closer to the phone. (Mic log: ${t})`);
       return;
     }
     onDone(said);
