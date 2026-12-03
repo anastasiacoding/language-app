@@ -70,7 +70,7 @@ export default function Reference() {
   return (
     <div className="screen">
       <h1>Check</h1>
-      <Seg items={[{ id: "gender", label: "Gender of nouns" }, { id: "conj", label: "Conjugation of verbs" }, { id: "translate", label: "Translate" }]} value={mode} onChange={(m) => { setMode(m); setWord(""); setQ(""); }} wrap />
+      <Seg items={[{ id: "gender", label: "Gender" }, { id: "conj", label: "Conjugation" }, { id: "translate", label: "Translate" }]} value={mode} onChange={(m) => { setMode(m); setWord(""); setQ(""); }} />
       {mode !== "translate" && (
         <form className="card row" style={{ padding: "12px 14px", gap: 10, flexDirection: "row" }} onSubmit={submit}>
         <Icon name="search" size={20} color="#6B5850" />
