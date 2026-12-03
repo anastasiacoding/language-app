@@ -55,9 +55,9 @@ export function Header({ title, right, onBack }: { title: string; right?: ReactN
   );
 }
 
-export function Seg<T extends string>({ items, value, onChange }: { items: { id: T; label: string }[]; value: T; onChange: (v: any) => void }) {
+export function Seg<T extends string>({ items, value, onChange, wrap }: { items: { id: T; label: string }[]; value: T; onChange: (v: any) => void; wrap?: boolean }) {
   return (
-    <div className="seg" role="tablist">
+    <div className={"seg" + (wrap ? " wrap" : "")} role="tablist">
       {items.map((i) => (
         <button key={i.id} role="tab" aria-selected={value === i.id} className={value === i.id ? "on" : ""} onClick={() => onChange(i.id)}>
           {i.label}

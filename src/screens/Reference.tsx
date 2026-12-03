@@ -5,6 +5,7 @@ import { translateFrEn } from "../lib/translate";
 import { useFavorites } from "../lib/favorites";
 import { Icon, Seg } from "../components/ui";
 import { track } from "../lib/analytics";
+import Translate from "./Translate";
 
 type Mode = "gender" | "conj" | "translate";
 const RECENT_KEY = "recent-gender";
@@ -18,7 +19,8 @@ function loadRecent(): string[] {
 }
 
 export default function Reference() {
-  const [mode, setMode] = useState<Mode>("gender");
+  const [mode, setModeState] = useState<Mode>(() => { try { return (sessionStorage.getItem("checkMode") as Mode) || "gender"; } catch { return "gender"; } });
+  const setMode = (m: Mode) => { setModeState(m); try { sessionStorage.setItem("checkMode", m); } catch { /* ignore */ } };
   const [q, setQ] = useState("");
   const [word, setWord] = useState("");
   const [en, setEn] = useState("");
@@ -45,7 +47,6 @@ export default function Reference() {
     const w = q.trim().toLowerCase();
     if (!w) return;
     if (mode === "conj") return nav(`/reference/verb/${encodeURIComponent(w)}`);
-    if (mode === "translate") return nav(`/reference/translate?q=${encodeURIComponent(q.trim())}`);
     const clean = w.replace(/^(le|la|l'|l’|un|une)\s*/, "");
     setWord(clean);
     const g = guessGender(clean);
@@ -62,19 +63,22 @@ export default function Reference() {
     }
   };
 
-  const placeholder = mode === "gender" ? "A noun, e.g. problème" : mode === "conj" ? "A verb, e.g. faire" : "A French word or phrase";
+  const placeholder = mode === "gender" ? "A noun, e.g. problème" : "A verb, e.g. faire";
   const art = (g: "m" | "f") => (elides(word) && !H_ASPIRE.has(word) ? "l’" : g === "m" ? "le " : "la ");
   const article = result ? art(result.g) : "";
 
   return (
     <div className="screen">
       <h1>Check</h1>
-      <form className="card row" style={{ padding: "12px 14px", gap: 10, flexDirection: "row" }} onSubmit={submit}>
+      <Seg items={[{ id: "gender", label: "Gender of nouns" }, { id: "conj", label: "Conjugation of verbs" }, { id: "translate", label: "Translate" }]} value={mode} onChange={(m) => { setMode(m); setWord(""); setQ(""); }} wrap />
+      {mode !== "translate" && (
+        <form className="card row" style={{ padding: "12px 14px", gap: 10, flexDirection: "row" }} onSubmit={submit}>
         <Icon name="search" size={20} color="#6B5850" />
         <input className="grow" style={{ border: 0, outline: 0, background: "none", fontSize: 16 }} placeholder={placeholder} value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" autoCapitalize="off" />
         <button className="chip" type="submit">Go</button>
       </form>
-      <Seg items={[{ id: "gender", label: "Gender" }, { id: "conj", label: "Conjugation" }, { id: "translate", label: "Translate" }]} value={mode} onChange={(m) => { setMode(m); setWord(""); }} />
+      )}
+      {mode === "translate" && <Translate embedded />}
 
       {mode === "gender" && word && (
         result?.both ? (
@@ -122,16 +126,14 @@ export default function Reference() {
         </>
       )}
 
-      <div className="card flat">
-        <Link className="list-row" to="/reference/irregular" style={{ textDecoration: "none", color: "inherit" }}>
-          <div className="grow"><div className="t">Irregular verbs</div><div className="s">The ones everyone talks about</div></div>
-          <Icon name="chev" size={18} color="#6B5850" />
-        </Link>
-        <Link className="list-row" to="/reference/translate" style={{ textDecoration: "none", color: "inherit" }}>
-          <div className="grow"><div className="t">Translate a phrase</div><div className="s">French to English</div></div>
-          <Icon name="chev" size={18} color="#6B5850" />
-        </Link>
-      </div>
+      {mode === "conj" && (
+        <div className="card flat">
+          <Link className="list-row" to="/reference/irregular" style={{ textDecoration: "none", color: "inherit" }}>
+            <div className="grow"><div className="t">Irregular verbs</div><div className="s">The ones everyone talks about</div></div>
+            <Icon name="chev" size={18} color="#6B5850" />
+          </Link>
+        </div>
+      )}
       {mode === "conj" && !q && <p className="xs muted">Try “prendre”, “se lever” or “appeler”. Works for regular verbs and about 60 common irregular ones.</p>}
     </div>
   );

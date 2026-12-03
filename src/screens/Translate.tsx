@@ -8,7 +8,7 @@ import { guessGender } from "../data/nouns";
 import { tokenize, FR_STOP } from "../lib/score";
 import { Header, Icon, Spinner } from "../components/ui";
 
-export default function Translate() {
+export default function Translate({ embedded = false }: { embedded?: boolean }) {
   const [params] = useSearchParams();
   const [src, setSrc] = useState(params.get("q") ?? "");
   const [dir, setDirState] = useState<Dir>(() => (params.get("q") ? "fr-en" : ((() => { try { return localStorage.getItem("translateDir"); } catch { return null; } })() as Dir) || "fr-en"));
@@ -68,8 +68,8 @@ export default function Translate() {
   };
 
   return (
-    <div className="screen">
-      <Header title="Translate" />
+    <div className={embedded ? "stack" : "screen"} style={embedded ? { gap: 14 } : undefined}>
+      {!embedded && <Header title="Translate" />}
       <div className="row" style={{ justifyContent: "center", gap: 10 }}>
         <span style={{ fontWeight: 600, minWidth: 64, textAlign: "right" }}>{fromFr ? "French" : "English"}</span>
         <button className="btn sm" onClick={swap} aria-label="Swap languages" style={{ padding: "6px 14px" }}>⇄</button>
