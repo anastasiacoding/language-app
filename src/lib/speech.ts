@@ -188,7 +188,31 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
       fail("Could not start the microphone. Close other apps that use it and try again.");
     }
   };
-  if (hadPrevious) setTimeout(first, 350);
-  else first();
+  // Safari keeps the audio session "stuck" after a recognizer is stopped or aborted, and recognition
+  // then hears nothing until the app is reloaded. Opening the microphone directly for a moment
+  // (what the permission prompt does) resets it. So every start wakes the microphone first.
+  wakeMicrophone().then(() => {
+    if (hadPrevious) setTimeout(first, 300);
+    else first();
+  });
   return recorder;
+}
+
+let wakeCount = 0;
+async function wakeMicrophone(): Promise<void> {
+  const md = navigator.mediaDevices;
+  if (!md?.getUserMedia) return;
+  try {
+    const stream = await Promise.race([
+      md.getUserMedia({ audio: true }),
+      new Promise<null>((r) => setTimeout(() => r(null), 2500)),
+    ]);
+    if (!stream) return;
+    stream.getTracks().forEach((t) => t.stop());
+    wakeCount++;
+    // Give the system a moment to hand the microphone back before recognition opens it.
+    await new Promise((r) => setTimeout(r, 120));
+  } catch {
+    /* permission refused or no microphone: recognition will report it */
+  }
 }
