@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase, type WordRow } from "../lib/supabase";
-import { speechSupported, startRecognition, speechTrace, type Recorder } from "../lib/speech";
+import { speechSupported, startRecognition, speechTrace, silentInput, type Recorder } from "../lib/speech";
 import { similar, tokenize } from "../lib/score";
 import { ipa } from "../lib/ipa";
 import { Header, Icon, Pron, Spinner, Wave, useMeaning } from "../components/ui";
@@ -111,6 +111,7 @@ export default function Review() {
       setTrace(speechTrace());
       // Don't block the word on a deaf microphone: the meaning can always be typed.
       if (step === "mean") setTyping(true);
+      if (silentInput()) return setMicErr("The microphone opened but iPhone sent no sound. This is a known issue with apps on the home screen: swipe French Lion away in the app switcher and open it again, or use it in a Safari tab.");
       setMicErr(
         step === "say" && w && w.word.length <= 4
           ? `We didn’t hear anything. Short words are hard for speech recognition: say it twice, a little slower (“${w.word}… ${w.word}”), or skip.`

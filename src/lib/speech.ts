@@ -25,6 +25,9 @@ interface Handlers {
 // Only one recognizer may run at a time: a forgotten one keeps the microphone busy.
 let active: Recorder | null = null;
 
+/** The browser opened the microphone but never detected any sound: iOS handed over a silent input. */
+export const silentInput = () => trace.some((t) => t.startsWith("audio")) && !trace.some((t) => /^(sound|speech|result)/.test(t));
+
 /** What the browser did during the last recording, for the on-screen hint when nothing was heard. */
 let trace: string[] = [];
 let traceStart = 0;
@@ -204,13 +207,9 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
       fail("Could not start the microphone. Close other apps that use it and try again.");
     }
   };
-  // Safari keeps the audio session "stuck" after a recognizer is stopped or aborted, and recognition
-  // then hears nothing until the app is reloaded. Opening the microphone directly for a moment
-  // (what the permission prompt does) resets it. So every start wakes the microphone first.
-  wakeMicrophone().then(() => {
-    if (hadPrevious) setTimeout(first, 300);
-    else first();
-  });
+  // Waking the microphone with getUserMedia first didn't help on iPhone (it only added 1.6 s), so start directly.
+  if (hadPrevious) setTimeout(first, 350);
+  else first();
   return recorder;
 }
 
