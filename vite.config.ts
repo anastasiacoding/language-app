@@ -30,7 +30,7 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // Open content pages are plain HTML for search engines: never answer them with the app shell.
-        navigateFallbackDenylist: [/\/(grammar|read|read-french-aloud|free-french-books)\//],
+        navigateFallbackDenylist: [/\/(grammar|read|read-french-aloud|free-french-books|french-homework-help)\//],
         runtimeCaching: [{ urlPattern: /\/(ipa|gloss)\/[a-z_]{2}\.json$/, handler: "StaleWhileRevalidate", options: { cacheName: "dictionaries", expiration: { maxEntries: 800 } } }],
       },
     }),

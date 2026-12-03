@@ -7,6 +7,7 @@
 - [French grammar A1–B2](https://frenchlion.app/grammar/): all 63 rules, open to read, with tables and examples; each rule has its own page, e.g. https://frenchlion.app/grammar/subjonctif/
 - [Read French aloud](https://frenchlion.app/read-french-aloud/): how pronunciation practice works (score, IPA, translate and retell)
 - [Free French books](https://frenchlion.app/free-french-books/): public-domain texts from Wikisource and Project Gutenberg
+- [French homework help](https://frenchlion.app/french-homework-help/): check noun genders (le or la), verb conjugations, English ↔ French translation and the grammar rule behind an exercise, all free
 
 ## What you can do
 - Read aloud: add any French text (photo or screenshot of a book page, a link to an open web page, a free book from Wikisource, or pasted text), read it out loud and get a reading score: speech recognition checks which words it understood (it is not a phonetic analysis). Tap any word to see its IPA transcription.

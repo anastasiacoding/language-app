@@ -151,11 +151,11 @@ export function LogIn() {
 /** Real links to the open pages: a menu for visitors, search engines and AI assistants. */
 export function ExploreLinks() {
   const base = import.meta.env.BASE_URL;
-  const links: [string, string][] = [[base + "grammar/", "French grammar A1–B2"], [base + "read/", "Classic French texts"], [base + "read-french-aloud/", "Read French aloud"], [base + "free-french-books/", "Free French books"]];
+  const links: [string, string][] = [[base + "grammar/", "French grammar A1–B2"], [base + "read/", "Classic French texts"], [base + "read-french-aloud/", "Read French aloud"], [base + "free-french-books/", "Free French books"], [base + "french-homework-help/", "French homework help"]];
   return (
     <nav aria-label="Explore" className="explore">
       {links.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
-      <Link to="/about" className="wide">About the app</Link>
+      <Link to="/about">About the app</Link>
     </nav>
   );
 }

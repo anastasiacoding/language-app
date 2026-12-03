@@ -59,7 +59,7 @@
       // An older service worker can answer the open content pages with the app shell. Drop it and load the real page once.
       (function () {
         var p = location.pathname;
-        if (!/\/(grammar|read|read-french-aloud|free-french-books)\//.test(p)) return;
+        if (!/\/(grammar|read|read-french-aloud|free-french-books|french-homework-help)\//.test(p)) return;
         try { if (sessionStorage.getItem("fl-heal") === p) return; sessionStorage.setItem("fl-heal", p); } catch (e) {}
         var go = function () { location.reload(); };
         if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }).then(go, go);
@@ -83,6 +83,7 @@
           <a href="/read-french-aloud/" style="color: #a4161a">Read French aloud</a>
           <a href="/read/" style="color: #a4161a">Classic French texts</a>
           <a href="/free-french-books/" style="color: #a4161a">Free French books</a>
+          <a href="/french-homework-help/" style="color: #a4161a">French homework help</a>
         </nav>
         <h1>French Lion: a free app to practice French</h1>
         <p>Yes, another language app, but this one is free and has no ads. Practice French at your own pace:</p>

@@ -19,7 +19,7 @@ const summary = (d: string) => d.replace(/\s*(Rule, |Clear rule, |Table, |Full t
 const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, s.lastIndexOf(" ", n - 1)) + "…");
 const levelName = (l: Level) => LEVELS.find((x) => x.id === l)!.name;
 
-const MENU: [string, string][] = [["/grammar/", "Grammar A1–B2"], ["/read/", "Classics"], ["/read-french-aloud/", "Read aloud"], ["/free-french-books/", "Free books"], ["/", "Open the app"]];
+const MENU: [string, string][] = [["/grammar/", "Grammar A1–B2"], ["/read/", "Classics"], ["/read-french-aloud/", "Read aloud"], ["/free-french-books/", "Free books"], ["/french-homework-help/", "Homework help"], ["/", "Open the app"]];
 
 const CSS = `
 :root{--scarlet:#a4161a;--soft:#f6e3e1;--brass:#c39a4e;--bg:#f8f5f2;--card:#fff;--line:#e8e2dc;--text:#2b1d18;--muted:#6b5850;--on:#fff3e6}
@@ -84,7 +84,7 @@ ${opts.jsonld.map((j: any) => `<script type="application/ld+json">${JSON.stringi
 <header><a href="/"><img src="/icon.svg" alt="" />French Lion</a></header>
 <nav class="menu" aria-label="Main">${MENU.map(([href, label]) => `<a href="${href}"${opts.path.startsWith(href) && href !== "/" ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav>
 ${opts.body}
-<footer>French Lion is a free app to practice French: read texts aloud, translate and retell them, and drill grammar from A1 to B2. No ads. <a href="/">Open the app</a> · <a href="/read-french-aloud/">Read aloud</a> · <a href="/free-french-books/">Free books</a> · <a href="/grammar/">Grammar rules</a> · <a href="mailto:hello@frenchlion.app">hello@frenchlion.app</a></footer>
+<footer>French Lion is a free app to practice French: read texts aloud, translate and retell them, and drill grammar from A1 to B2. No ads. <a href="/">Open the app</a> · <a href="/read-french-aloud/">Read aloud</a> · <a href="/free-french-books/">Free books</a> · <a href="/grammar/">Grammar rules</a> · <a href="/french-homework-help/">Homework help</a> · <a href="mailto:hello@frenchlion.app">hello@frenchlion.app</a></footer>
 </main>
 </body>
 </html>
@@ -336,6 +336,45 @@ function classicsHub() {
   });
 }
 
+
+function homeworkPage() {
+  const path = "/french-homework-help/";
+  const title = "French homework help: check genders, verbs and grammar for free";
+  const description = "Do your French homework with more confidence: check if a noun is le or la, conjugate any verb, translate English ↔ French and review the grammar rule. Free.";
+  const faq: [string, string][] = [
+    ["How can I check if a French noun is masculine or feminine?", "Type the noun in Check › Gender of nouns. You get le or la, the meaning, and why: the ending, or the exception it belongs to. It covers about 17,000 nouns."],
+    ["How do I check a verb conjugation for my homework?", "Type the verb in Check › Conjugation of verbs to see every tense: présent, passé composé, imparfait, futur, conditionnel, subjonctif, and more."],
+    ["Can I translate from English to French?", "Yes. In Check › Translate, switch between English → French and French → English. The French words in the result come with their gender, so you can check le or la right away."],
+    ["Is it cheating?", "No more than a dictionary. French Lion shows you the rule behind each answer, so you understand your mistake and remember it next time."],
+    ["Is French Lion free?", "Yes: free, no ads, no subscription. You need a free account to use the app; the grammar rules on this site are open to everyone."],
+  ];
+  const body = `
+<nav class="crumbs"><a href="/">French Lion</a> › Homework help</nav>
+<h1>Do your French homework with confidence</h1>
+<p class="lead"><b>In short:</b> before you hand it in, check the gender of every noun, the conjugation of every verb and the grammar rule behind the exercise, all in one free app.</p>
+<p>French Lion was made by a learner doing her own homework for her French teacher. Instead of jumping between a dictionary, a conjugation site and a translator, everything is in one place, and every answer comes with the rule.</p>
+<h2>How to check your homework</h2>
+${steps([
+    ["Le or la? Check the gender", "In Check › Gender of nouns, type a noun: you get the article, the meaning and why it’s masculine or feminine."],
+    ["Conjugate the verb", "In Check › Conjugation of verbs, type any verb, regular or irregular, and see it in every tense."],
+    ["Translate a phrase, both ways", "In Check › Translate, go English → French or French → English. Words in the result show their gender."],
+    ["Review the rule", "Your teacher gave you a rule? Open it in Grammar, read the table and examples, then practice it with endless exercises until it feels easy."],
+    ["Save the words you missed", "Add new words to My words and review them later with their pronunciation and meaning."],
+  ])}
+<h2>Popular rules for homework</h2>
+<div class="card"><ul class="rules">${["passe-aux", "imparfait-pc", "partitive", "y-en", "direct-pronouns", "subjonctif-use", "si-clauses", "tout"].map((id) => `<li><a href="/grammar/${id}/">${esc(ruleTitle(id))}</a></li>`).join("")}</ul></div>
+<p><a href="/grammar/">See all 63 grammar rules from A1 to B2 →</a></p>
+<section class="faq"><h2 class="xlabel">Common questions</h2>${faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>
+${SIGNUP}`;
+  return page({
+    path, title, description, body,
+    jsonld: [
+      { "@context": "https://schema.org", "@type": "WebPage", name: "French homework help", url: SITE + path, description },
+      { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
+    ],
+  });
+}
+
 // Same order as in the app: by level, then category.
 const ordered = LEVELS.flatMap((lv) => RULES.filter((r) => r.level === lv.id).sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)));
 
@@ -353,7 +392,7 @@ for (const c of CLASSICS) {
   writeFileSync(join(OUT, "read", c.slug, "index.html"), classicPage(c));
 }
 
-for (const [dir, html] of [["read-french-aloud", readAloudPage()], ["free-french-books", freeBooksPage()]]) {
+for (const [dir, html] of [["read-french-aloud", readAloudPage()], ["free-french-books", freeBooksPage()], ["french-homework-help", homeworkPage()]]) {
   mkdirSync(join(OUT, dir), { recursive: true });
   writeFileSync(join(OUT, dir, "index.html"), html);
 }
@@ -361,6 +400,7 @@ for (const [dir, html] of [["read-french-aloud", readAloudPage()], ["free-french
 const urls = [
   { loc: "/", freq: "weekly", pri: "1.0" },
   { loc: "/read-french-aloud/", freq: "monthly", pri: "0.9" },
+  { loc: "/french-homework-help/", freq: "monthly", pri: "0.9" },
   { loc: "/free-french-books/", freq: "monthly", pri: "0.9" },
   { loc: "/read/", freq: "monthly", pri: "0.9" },
   ...CLASSICS.map((c) => ({ loc: `/read/${c.slug}/`, freq: "monthly", pri: "0.8" })),
