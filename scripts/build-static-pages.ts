@@ -72,8 +72,11 @@ function page(opts: { path: string; title: string; description: string; body: st
 <meta property="og:title" content="${esc(opts.title)}" />
 <meta property="og:description" content="${esc(opts.description)}" />
 <meta property="og:url" content="${url}" />
-<meta property="og:image" content="${SITE}/icon-512.png" />
-${opts.jsonld.map((j) => `<script type="application/ld+json">${JSON.stringify(j)}</script>`).join("\n")}
+<meta property="og:image" content="${SITE}/og-image.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
+${opts.jsonld.map((j: any) => `<script type="application/ld+json">${JSON.stringify(j["@type"] === "BreadcrumbList" || j["@type"] === "FAQPage" ? j : { ...j, image: `${SITE}/og-image.png` })}</script>`).join("\n")}
 <style>${CSS}</style>
 </head>
 <body>
