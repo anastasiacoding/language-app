@@ -10,7 +10,7 @@ const redirectTo = () => window.location.origin + window.location.pathname;
 const standalone = typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as any).standalone === true);
 
 function Brand() {
-  return <img src={import.meta.env.BASE_URL + "app-icon.svg"} width={64} height={64} alt="" style={{ borderRadius: 16 }} />;
+  return <img src={import.meta.env.BASE_URL + "icon.svg"} width={64} height={64} alt="" />;
 }
 
 /** Compact header for the log-in and sign-up screens, with a switch between them right at the top. */
@@ -19,7 +19,7 @@ function AuthTop({ mode }: { mode: "login" | "signup" }) {
   return (
     <>
       <div className="row" style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <img src={import.meta.env.BASE_URL + "app-icon.svg"} width={44} height={44} alt="" style={{ borderRadius: 12 }} />
+        <img src={import.meta.env.BASE_URL + "icon.svg"} width={44} height={44} alt="" />
         <b style={{ fontSize: 20 }}>French Lion</b>
       </div>
       <div data-nosnippet style={{ display: "contents" }}>
