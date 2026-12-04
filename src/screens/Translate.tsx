@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { translateLong, translateFrEn, enFrDictionary, type Dir } from "../lib/translate";
 import { gloss, tidyMeaning } from "../lib/ipa";
-import { speechSupported, startRecognition, type Recorder } from "../lib/speech";
 import { saveWords } from "../lib/supabase";
 import { guessGender } from "../data/nouns";
 import { tokenize, FR_STOP } from "../lib/score";
@@ -15,20 +14,16 @@ export default function Translate({ embedded = false }: { embedded?: boolean }) 
   const setDir = (d: Dir) => { setDirState(d); try { localStorage.setItem("translateDir", d); } catch { /* private mode */ } };
   const fromFr = dir === "fr-en";
   const swap = () => {
-    rec.current?.abort();
-    setListening(false);
     setDir(fromFr ? "en-fr" : "fr-en");
     if (out) { setSrc(out); setOut(""); setWords([]); }
   };
   const [out, setOut] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [listening, setListening] = useState(false);
   const [words, setWords] = useState<{ fr: string; en: string; g?: string }[]>([]);
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [copied, setCopied] = useState(false);
   const [dictHits, setDictHits] = useState<{ fr: string; pos: string; common: boolean }[]>([]);
-  const rec = useRef<Recorder | null>(null);
 
   const run = async (text = src, d: Dir = dir) => {
     if (!text.trim()) return;
@@ -71,15 +66,6 @@ export default function Translate({ embedded = false }: { embedded?: boolean }) 
     if (params.get("q")) run(params.get("q")!);
   }, []);
 
-  const mic = () => {
-    if (listening) {
-      rec.current?.stop();
-      setListening(false);
-      return;
-    }
-    setListening(true);
-    rec.current = startRecognition(fromFr ? "fr-FR" : "en-US", (f, i) => setSrc((f + " " + i).trim()));
-  };
 
   return (
     <div className={embedded ? "stack" : "screen"} style={embedded ? { gap: 14 } : undefined}>
@@ -92,7 +78,6 @@ export default function Translate({ embedded = false }: { embedded?: boolean }) 
       <div className="card">
         <div className="row between">
           <span className="label">{fromFr ? "French" : "English"}</span>
-          {speechSupported() && <button className="icon-btn" onClick={mic} aria-label="Dictate"><Icon name="mic" size={20} color={listening ? "#A4161A" : "#6B5850"} /></button>}
         </div>
         <textarea className="input" style={{ border: 0, padding: 0, minHeight: 80, fontSize: 18, fontWeight: 500 }} placeholder={fromFr ? "Il était une fois…" : "Once upon a time…"} value={src} onChange={(e) => setSrc(e.target.value)} />
         <button className="btn primary sm" style={{ alignSelf: "flex-end" }} onClick={() => run()} disabled={busy}>Translate</button>
