@@ -35,6 +35,22 @@ const mark = (e: string) => { trace.push(`${e} ${((Date.now() - traceStart) / 10
 export const speechTrace = () => trace.join(" · ");
 let lastEnd = 0;
 
+// iPhone: a second SpeechRecognition object on the same page often gets a silent microphone.
+// So the page keeps ONE recognizer, reuses it for every recording (changing the language),
+// and never starts it again before the previous session has fully ended.
+let shared: any = null;
+let owner: object | null = null; // the recording that currently controls the shared recognizer
+let running = false;
+let idleWaiters: (() => void)[] = [];
+const setIdle = () => {
+  running = false;
+  const w = idleWaiters;
+  idleWaiters = [];
+  w.forEach((f) => f());
+};
+const waitIdle = (ms: number) =>
+  running ? new Promise<void>((r) => { idleWaiters.push(r); setTimeout(r, ms); }) : Promise.resolve();
+
 /**
  * Starts continuous recognition. Calls onUpdate(finalText, interimText) as words arrive.
  * Restarts quietly when the browser stops after a pause, until stop() or abort() is called.
@@ -60,12 +76,14 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
   let segStart = 0;
   let audioStarted = false;
 
+  const recorderToken = {};
   const heardSomething = () => (finalText + interim).trim().length > 0;
 
+  const mine = () => owner === recorderToken;
   const fail = (msg: string) => {
     stopped = true;
     try {
-      rec?.abort();
+      if (mine()) rec?.abort();
     } catch {
       /* already stopped */
     }
@@ -80,7 +98,9 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
 
   const begin = () => {
     segStart = Date.now();
-    rec = new SR();
+    if (!mine()) return; // a newer recording took over
+    shared ??= new SR();
+    rec = shared;
     rec.lang = lang;
     rec.continuous = true;
     rec.interimResults = true;
@@ -131,6 +151,7 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
     };
     rec.onend = () => {
       mark("end");
+      setIdle();
       // Safari sometimes never marks the last words as final: keep them.
       if (interim) {
         finalText += (finalText ? " " : "") + interim;
@@ -163,6 +184,7 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
       }, busyRetries ? 500 : 200);
     };
     mark("start");
+    running = true;
     rec.start();
   };
 
@@ -180,7 +202,8 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
         // Safari often delivers the last words only after stop(), so wait for onend (max 1.5 s).
         setTimeout(() => endWaiter && done(), 1500);
         try {
-          rec?.stop();
+          if (mine()) rec?.stop();
+          else done();
         } catch {
           done();
         }
@@ -190,13 +213,14 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
       endWaiter?.();
       if (active === recorder) active = null;
       try {
-        rec?.abort();
+        if (mine()) rec?.abort();
       } catch {
         /* already stopped */
       }
     },
   };
   active = recorder;
+  owner = recorderToken;
 
   const first = () => {
     if (stopped) return;
@@ -207,8 +231,7 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
       fail("Could not start the microphone. Close other apps that use it and try again.");
     }
   };
-  // Waking the microphone with getUserMedia first didn't help on iPhone (it only added 1.6 s), so start directly.
-  if (hadPrevious) setTimeout(first, 350);
-  else first();
+  // Let the previous session end completely, then give iPhone a moment to hand the microphone back.
+  waitIdle(1000).then(() => (hadPrevious ? setTimeout(first, 250) : first()));
   return recorder;
 }
