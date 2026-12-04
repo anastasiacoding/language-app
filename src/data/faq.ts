@@ -12,11 +12,15 @@ export const FAQ: Record<string, [string, string][]> = {
     ["En or y: which one?", "Y replaces à + a thing or a place: je pense à mon travail → j’y pense. En replaces de + a thing or a place: je parle de mon travail → j’en parle; je viens de Paris → j’en viens."],
   ],
   demonstratives: [
+    ["How do you pronounce ce, cet, cette and ces?", "Ce is /sə/, like the e in “the”. Cet and cette sound exactly the same: /sɛt/, like “set”. Ces is /se/, like “say”; before a vowel you link the s as a z: ces amis /se.z‿a.mi/."],
+    ["What does ce mean in French?", "Before a noun, ce means this or that: ce livre, this book. In c’est and ce que, ce means it or that: c’est beau, it’s beautiful; ce que je veux, what I want."],
     ["Is “cettes” correct?", "No, cettes doesn’t exist. The plural is ces for both masculine and feminine: cette fille → ces filles, ce garçon → ces garçons."],
     ["Cet or cette?", "Cet is masculine, before a vowel or a silent h: cet homme, cet arbre. Cette is feminine: cette femme, cette idée. They sound the same."],
     ["Ce or cet?", "Ce before a masculine noun starting with a consonant (ce livre), cet before a masculine noun starting with a vowel or silent h (cet ami, cet hôtel)."],
   ],
   possessives: [
+    ["Son, sa or ses?", "Son before a masculine noun (son frère), sa before a feminine one (sa sœur), ses before any plural (ses parents). Each can mean his, her or its: the owner doesn’t matter."],
+    ["How do you pronounce son, sa, ses?", "Son is /sɔ̃/ with a nasal o, sa is /sa/, ses is /se/, like “say”. Mon, ma, mes follow the same pattern: /mɔ̃/, /ma/, /me/."],
     ["Does sa mean his or her?", "Both. The possessive agrees with the thing owned, not the owner: sa voiture is his car or her car, son livre is his book or her book."],
     ["Ma amie or mon amie?", "Mon amie. Before a feminine word starting with a vowel or silent h, ma, ta, sa become mon, ton, son: mon école, son histoire."],
   ],
@@ -36,5 +40,24 @@ export const FAQ: Record<string, [string, string][]> = {
   ],
   "imparfait-pc": [
     ["Imparfait or passé composé: how do I choose?", "Imparfait describes the background: what was going on, habits, descriptions (il pleuvait, j’habitais à Paris). Passé composé tells what happened: a completed event (il a commencé à pleuvoir, j’ai déménagé)."],
+  ],
+  "futur-proche": [
+    ["How do you say “we are going to” in French?", "Nous allons + infinitive: nous allons partir, we are going to leave. In everyday speech people also say on va partir. The whole set: je vais, tu vas, il va, nous allons, vous allez, ils vont."],
+  ],
+  "demonstrative-pronouns": [
+    ["What does celui mean in English?", "Celui means the one (masculine): celui de Marie, Marie’s one; celui qui parle, the one who is speaking. The feminine is celle, the plurals ceux and celles."],
+    ["What does celui-là mean?", "That one (masculine), pointing at something further away or the second of two: pas celui-ci, celui-là, not this one, that one. Celle-là is the feminine."],
+  ],
+  questions: [
+    ["What does qui est-ce mean?", "Who is it? or Who is that? Qui est-ce ? asks about a person. For a thing, say qu’est-ce que c’est ? (what is it?)."],
+  ],
+  "si-clauses": [
+    ["What is French for “if”?", "Si. It becomes s’ only before il and ils: s’il pleut, if it rains (but si elle, si on). After si, never use the future or the conditional: si tu viens, je serai content."],
+  ],
+  "ce-qui-ce-que": [
+    ["Ce dont or ce que?", "Use ce dont when the verb takes de: avoir besoin de → ce dont j’ai besoin, what I need. Use ce que when the verb takes a direct object: vouloir quelque chose → ce que je veux, what I want."],
+  ],
+  partitive: [
+    ["Du, de la or des?", "Du before a masculine noun (du pain), de la before a feminine one (de la confiture), de l’ before a vowel (de l’eau), des before a plural (des pommes). After a negation all become de: pas de pain."],
   ],
 };
