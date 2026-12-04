@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { wordLabel } from "../lib/pos";
 import { translateLong, translateFrEn, enFrDictionary, type Dir } from "../lib/translate";
 import { gloss, tidyMeaning } from "../lib/ipa";
 import { saveWords } from "../lib/supabase";
@@ -23,7 +24,8 @@ export default function Translate({ embedded = false }: { embedded?: boolean }) 
   const [words, setWords] = useState<{ fr: string; en: string; g?: string }[]>([]);
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [copied, setCopied] = useState(false);
-  const [dictHits, setDictHits] = useState<{ fr: string; pos: string; common: boolean }[]>([]);
+  const [dictHits, setDictHits] = useState<{ fr: string; pos: string; common: boolean; label?: string }[]>([]);
+  const dictRef = useRef<{ fr: string; pos: string }[]>([]);
 
   const run = async (text = src, d: Dir = dir) => {
     if (!text.trim()) return;
@@ -41,9 +43,10 @@ export default function Translate({ embedded = false }: { embedded?: boolean }) 
           const mtWord = mt.toLowerCase().replace(/[.!?]$/, "").trim();
           const agrees = dict.some((h) => h.fr === mtWord) || (await gloss(mtWord).catch(() => null))?.toLowerCase().split(/[,;] /).some((g) => g.replace(/^to /, "") === text.toLowerCase().trim().replace(/^to /, ""));
           res = agrees || !dict[0].common ? mt || dict[0].fr : dict.filter((h) => h.common).slice(0, 3).map((h) => h.fr).join(", ");
-          setDictHits(dict);
-        } else setDictHits([]);
-      } else setDictHits([]);
+          dictRef.current = dict;
+          setDictHits(await Promise.all(dict.map(async (h) => ({ ...h, label: await wordLabel(h.fr, h.pos).catch(() => "") }))));
+        } else { dictRef.current = []; setDictHits([]); }
+      } else { dictRef.current = []; setDictHits([]); }
       if (!res) res = await translateLong(text, d);
       setOut(res);
       // The French side of the pair: the input for fr→en, the result for en→fr.
@@ -52,7 +55,8 @@ export default function Translate({ embedded = false }: { embedded?: boolean }) 
       const ws = await Promise.all(
         uniq.map(async (w) => {
           const g = guessGender(w);
-          return { fr: w, en: (await gloss(w)) ?? (g?.sure && g.en ? g.en : tidyMeaning(await translateFrEn(w).catch(() => ""))), g: g?.sure ? (g.g === "m" ? "masculine" : "feminine") : undefined };
+          const hint = dictRef.current.find((h) => h.fr === w)?.pos;
+          return { fr: w, en: (await gloss(w)) ?? (g?.sure && g.en ? g.en : tidyMeaning(await translateFrEn(w).catch(() => ""))), g: await wordLabel(w, hint).catch(() => "") };
         }),
       );
       setWords(ws.filter((w) => w.en && w.en.toLowerCase() !== w.fr));
@@ -96,7 +100,7 @@ export default function Translate({ embedded = false }: { embedded?: boolean }) 
         <p className="small muted" style={{ margin: 0 }}>
           In the dictionary:{" "}
           {dictHits.map((h, i) => (
-            <span key={h.fr}>{i > 0 && " · "}<b lang="fr" style={{ color: "var(--text)" }}>{h.fr}</b> <span className="xs">({({ n: "noun", v: "verb", adj: "adjective", adv: "adverb", prep: "preposition", pron: "pronoun", conj: "conjunction", num: "number", det: "determiner" } as Record<string, string>)[h.pos] ?? h.pos})</span></span>
+            <span key={h.fr}>{i > 0 && " · "}<b lang="fr" style={{ color: "var(--text)" }}>{h.fr}</b> <span className="xs">({h.label || h.pos})</span></span>
           ))}
         </p>
       )}
@@ -106,7 +110,7 @@ export default function Translate({ embedded = false }: { embedded?: boolean }) 
           <div className="card flat">
             {words.map((w) => (
               <div className="list-row" key={w.fr} style={{ cursor: "default" }}>
-                <div className="grow"><div className="t">{w.fr}</div><div className="s">{w.en}{w.g ? ` · ${w.g}` : ""}</div></div>
+                <div className="grow"><div className="t">{w.fr}</div>{w.g && <div className="xs" style={{ color: "var(--scarlet)", fontWeight: 600 }}>{w.g}</div>}<div className="s">{w.en}</div></div>
                 <button className="icon-btn" aria-label="Add to My words" onClick={async () => { await saveWords([{ word: w.fr, translation: w.en, reason: "meaning" }]); setSaved(new Set(saved).add(w.fr)); }}>
                   <Icon name={saved.has(w.fr) ? "check" : "plus"} size={18} color="#6B5850" />
                 </button>

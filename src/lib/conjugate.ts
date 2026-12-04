@@ -305,3 +305,14 @@ export const IRREGULAR_TOP = [
 export function verbEnglish(inf: string) {
   return EN_EXTRA[inf] ?? I[inf]?.en ?? "";
 }
+
+/** "1st group", "2nd group" or "3rd group", plus whether the verb is irregular. Null if it isn't a verb we know. */
+export function verbGroup(input: string): { label: string; irregular: boolean } | null {
+  const inf = input.trim().toLowerCase().replace(/^(se |s’|s')/, "");
+  if (!/(er|ir|re|oir)$/.test(inf)) return null;
+  const irregular = !!findIrregular(inf);
+  if (inf === "être" || inf === "avoir") return { label: "auxiliary verb, irregular", irregular: true };
+  if (inf.endsWith("er") && inf !== "aller") return { label: irregular ? "1st group, irregular" : "1st group (-er)", irregular };
+  if (inf.endsWith("ir") && !irregular) return { label: "2nd group (-ir, -issons)", irregular: false };
+  return { label: irregular ? "3rd group, irregular" : "3rd group", irregular };
+}
