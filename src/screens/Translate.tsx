@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { translateLong, translateFrEn, type Dir } from "../lib/translate";
+import { translateLong, translateFrEn, enFrDictionary, type Dir } from "../lib/translate";
 import { gloss, tidyMeaning } from "../lib/ipa";
 import { speechSupported, startRecognition, type Recorder } from "../lib/speech";
 import { saveWords } from "../lib/supabase";
@@ -27,6 +27,7 @@ export default function Translate({ embedded = false }: { embedded?: boolean }) 
   const [words, setWords] = useState<{ fr: string; en: string; g?: string }[]>([]);
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [copied, setCopied] = useState(false);
+  const [dictHits, setDictHits] = useState<{ fr: string; pos: string; common: boolean }[]>([]);
   const rec = useRef<Recorder | null>(null);
 
   const run = async (text = src, d: Dir = dir) => {
@@ -35,7 +36,20 @@ export default function Translate({ embedded = false }: { embedded?: boolean }) 
     setBusy(true);
     setWords([]);
     try {
-      const res = await translateLong(text, d);
+      let res = "";
+      if (d === "en-fr") {
+        // One word or a short phrase: machine translation is unreliable here ("calm" → "super"),
+        // so check it against the dictionary and prefer the dictionary when they disagree.
+        const dict = await enFrDictionary(text);
+        if (dict.length) {
+          const mt = await translateLong(text, d).catch(() => "");
+          const mtWord = mt.toLowerCase().replace(/[.!?]$/, "").trim();
+          const agrees = dict.some((h) => h.fr === mtWord) || (await gloss(mtWord).catch(() => null))?.toLowerCase().split(/[,;] /).some((g) => g.replace(/^to /, "") === text.toLowerCase().trim().replace(/^to /, ""));
+          res = agrees || !dict[0].common ? mt || dict[0].fr : dict.filter((h) => h.common).slice(0, 3).map((h) => h.fr).join(", ");
+          setDictHits(dict);
+        } else setDictHits([]);
+      } else setDictHits([]);
+      if (!res) res = await translateLong(text, d);
       setOut(res);
       // The French side of the pair: the input for fr→en, the result for en→fr.
       const french = d === "fr-en" ? text : res;
@@ -92,6 +106,14 @@ export default function Translate({ embedded = false }: { embedded?: boolean }) 
           </div>
           <p lang={fromFr ? "en" : "fr"} style={{ fontSize: 18, fontWeight: 500, color: "#5B4034" }}>{out}</p>
         </div>
+      )}
+      {!fromFr && out && dictHits.length > 1 && (
+        <p className="small muted" style={{ margin: 0 }}>
+          In the dictionary:{" "}
+          {dictHits.map((h, i) => (
+            <span key={h.fr}>{i > 0 && " · "}<b lang="fr" style={{ color: "var(--text)" }}>{h.fr}</b> <span className="xs">({({ n: "noun", v: "verb", adj: "adjective", adv: "adverb", prep: "preposition", pron: "pronoun", conj: "conjunction", num: "number", det: "determiner" } as Record<string, string>)[h.pos] ?? h.pos})</span></span>
+          ))}
+        </p>
       )}
       {words.length > 0 && (
         <>

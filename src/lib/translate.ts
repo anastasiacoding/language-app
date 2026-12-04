@@ -41,3 +41,16 @@ export async function translateLong(text: string, dir: Dir = "fr-en"): Promise<s
   if (buf.trim()) out.push(await translate(buf, dir));
   return out.join(" ");
 }
+
+/** English → French dictionary candidates for a word or short phrase (reversed Wiktionary), best first. */
+export type DictHit = { fr: string; pos: string; common: boolean };
+const enFrShards = new Map<string, Promise<Record<string, [string, string, number][]>>>();
+export async function enFrDictionary(text: string): Promise<DictHit[]> {
+  const e = text.toLowerCase().trim().replace(/^(to|a|an|the) /, "").replace(/[^a-z' \-]/g, "").trim();
+  if (!e || e.split(/\s+/).length > 3) return [];
+  const k = (e.replace(/[^a-z]/g, "").slice(0, 2) + "__").slice(0, 2);
+  if (!enFrShards.has(k))
+    enFrShards.set(k, fetch(import.meta.env.BASE_URL + `en-fr/${k}.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+  const d = await enFrShards.get(k)!;
+  return (d[e] ?? []).map(([fr, pos, n]) => ({ fr, pos, common: n >= 2 }));
+}
