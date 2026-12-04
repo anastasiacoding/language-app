@@ -212,24 +212,3 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
   else first();
   return recorder;
 }
-
-let wakeCount = 0;
-async function wakeMicrophone(): Promise<void> {
-  const md = navigator.mediaDevices;
-  if (!md?.getUserMedia) return;
-  try {
-    const stream = await Promise.race([
-      md.getUserMedia({ audio: true }),
-      new Promise<null>((r) => setTimeout(() => r(null), 2500)),
-    ]);
-    if (!stream) return void mark("wake-timeout");
-    mark("wake");
-    stream.getTracks().forEach((t) => t.stop());
-    wakeCount++;
-    // Give the system a moment to hand the microphone back before recognition opens it.
-    await new Promise((r) => setTimeout(r, 120));
-  } catch (e: any) {
-    mark("wake-fail:" + (e?.name ?? "?"));
-    /* permission refused or no microphone: recognition will report it */
-  }
-}

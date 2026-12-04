@@ -3,9 +3,18 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
 // Relative paths: the app works both at https://frenchlion.app/ and at https://<user>.github.io/language-app/
+const APP_VERSION = new Date().toISOString();
+
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   base: "./",
   plugins: [
+    {
+      name: "version-file",
+      generateBundle() {
+        this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ v: APP_VERSION }) });
+      },
+    },
     react(),
     VitePWA({
       injectRegister: "script-defer", // don’t block the first paint
