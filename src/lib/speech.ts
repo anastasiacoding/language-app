@@ -33,6 +33,13 @@ let trace: string[] = [];
 let traceStart = 0;
 const mark = (e: string) => { trace.push(`${e} ${((Date.now() - traceStart) / 1000).toFixed(1)}s`); if (trace.length > 24) trace.shift(); };
 export const speechTrace = () => trace.join(" · ");
+
+const standalone = () => !!(navigator as any).standalone || matchMedia("(display-mode: standalone)").matches;
+/** What to tell the person when the microphone opened but no words came through. */
+export const silentMessage = () =>
+  standalone()
+    ? "The microphone opened but no words came through. Tap the microphone and try once more. If it keeps happening, swipe French Lion away in the app switcher and open it again."
+    : "The microphone opened but no words came through. Tap the microphone and try once more. Tip: so Safari stops asking for the microphone every time, open Settings › Apps › Safari › Microphone and choose Allow.";
 let lastEnd = 0;
 
 // iPhone: a second SpeechRecognition object on the same page often gets a silent microphone.
@@ -60,7 +67,7 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
   const hadPrevious = !!active || Date.now() - lastEnd < 400;
   trace = [];
   traceStart = Date.now();
-  mark(`${lang}${(navigator as any).standalone || matchMedia("(display-mode: standalone)").matches ? " app" : " browser"}`);
+  mark(`${lang}${standalone() ? " app" : " browser"}`);
   active?.abort();
   const w = window as any;
   const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
@@ -75,6 +82,12 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
   let fastEnds = 0; // recognizer ended almost as soon as it started, without hearing anything
   let segStart = 0;
   let audioStarted = false;
+  // iPhone sometimes opens the microphone but never transcribes anything (for example when Safari's
+  // permission prompt pops up after recognition has already started). Restart such a session quietly.
+  let segHeard = false;
+  let stuckTimer: ReturnType<typeof setTimeout> | undefined;
+  let stuckRestarts = 0;
+  let freshNext = false;
 
   const recorderToken = {};
   const heardSomething = () => (finalText + interim).trim().length > 0;
@@ -99,7 +112,13 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
   const begin = () => {
     segStart = Date.now();
     if (!mine()) return; // a newer recording took over
+    if (freshNext) {
+      freshNext = false;
+      shared = null; // the old recognizer stayed deaf: try a brand-new one
+    }
     shared ??= new SR();
+    segHeard = false;
+    clearTimeout(stuckTimer);
     rec = shared;
     rec.lang = lang;
     rec.continuous = true;
@@ -110,9 +129,24 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
     rec.onaudiostart = () => {
       mark("audio");
       audioStarted = true;
+      clearTimeout(stuckTimer);
+      stuckTimer = setTimeout(() => {
+        if (stopped || segHeard || !mine() || stuckRestarts >= 2) return;
+        stuckRestarts++;
+        mark("restart");
+        track("mic_restart", "speech", "stuck");
+        if (stuckRestarts === 2) freshNext = true;
+        try {
+          rec?.abort(); // onend follows and starts listening again
+        } catch {
+          /* already stopped */
+        }
+      }, 4000);
     };
     rec.onresult = (e: any) => {
       if (!finalText && !interim) mark("result");
+      segHeard = true;
+      clearTimeout(stuckTimer);
       let live = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
@@ -151,6 +185,7 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
     };
     rec.onend = () => {
       mark("end");
+      clearTimeout(stuckTimer);
       setIdle();
       // Safari sometimes never marks the last words as final: keep them.
       if (interim) {
@@ -198,6 +233,7 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
         };
         if (stopped) return done();
         stopped = true;
+        clearTimeout(stuckTimer);
         endWaiter = done;
         // Safari often delivers the last words only after stop(), so wait for onend (max 1.5 s).
         setTimeout(() => endWaiter && done(), 1500);
@@ -210,6 +246,7 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
       }),
     abort: () => {
       stopped = true;
+      clearTimeout(stuckTimer);
       endWaiter?.();
       if (active === recorder) active = null;
       try {

@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase, latestConsents, setConsent, saveWords, type TextRow } from "../lib/supabase";
-import { speechTrace, silentInput, speechSupported, startRecognition, type Recorder } from "../lib/speech";
+import { speechTrace, silentInput, silentMessage, speechSupported, startRecognition, type Recorder } from "../lib/speech";
 import { scoreReading, scoreRetelling, scoreTranslation, splitPassages, tokenize, retellKeywords, type RetellResult } from "../lib/score";
 import { checkGrammar } from "../lib/books";
 import { translateFrEn, translateLong } from "../lib/translate";
@@ -123,7 +123,7 @@ export default function Session() {
       const now = Date.now();
       setElapsed(Math.round((now - recStart.current) / 1000));
       const quiet = now - lastWords.current;
-      if (!hadWords.current && now - recStart.current > 6000) setStall("nothing");
+      if (!hadWords.current && now - recStart.current > 9000) setStall("nothing");
       else if (hadWords.current && quiet > 9000) setStall("stopped");
       else setStall("");
     }, 500);
@@ -161,7 +161,7 @@ export default function Session() {
     if (!said.trim()) {
       const t = speechTrace();
       track("mic_empty", "session", t);
-      if (silentInput()) return setErr("The microphone opened but iPhone sent no sound. This is a known issue with apps on the home screen: swipe French Lion away in the app switcher and open it again, or use it in a Safari tab.");
+      if (silentInput()) return setErr(silentMessage());
       setErr(`We didn’t hear anything. Tap the microphone and speak a little closer to the phone. (Mic log: ${t})`);
       return;
     }
