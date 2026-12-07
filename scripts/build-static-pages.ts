@@ -163,7 +163,7 @@ const steps = (items: [string, string][]) =>
 
 function readAloudPage() {
   const path = "/read-french-aloud/";
-  const title = "Practice French pronunciation by reading aloud, with a reading score · French Lion";
+  const title = "Read French aloud and get a pronunciation score · French Lion";
   const description = "Read any French text out loud and see which words came out right. Tap a word for its IPA, then translate and retell the text by voice. Free app, no ads.";
   const body = `
 <nav class="crumbs"><a href="/">French Lion</a> › Read aloud</nav>
@@ -197,7 +197,7 @@ ${SIGNUP}`;
 
 function freeBooksPage() {
   const path = "/free-french-books/";
-  const title = "Free French books to read aloud: public-domain classics from Wikisource · French Lion";
+  const title = "Free French books to read aloud: public-domain classics · French Lion";
   const description = "Read free public-domain French books out loud: Hugo, Dumas, Maupassant, Verne, La Fontaine and more from Wikisource, split into short passages for practice.";
   const body = `
 <nav class="crumbs"><a href="/">French Lion</a> › Free books</nav>

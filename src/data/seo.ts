@@ -44,7 +44,7 @@ export const SEO: Record<string, { title: string; desc: string }> = {
     desc: "Finir adds -iss- in the plural: nous finissons. Vendre drops -re: je vends, il vend. Endings for both groups, examples and free exercises.",
   },
   "present-irregular": {
-    title: "Irregular verbs in the present tense in French: être, avoir, aller, faire (A1)",
+    title: "French irregular verbs in the present: être, avoir, aller, faire (A1)",
     desc: "The present of être, avoir, aller, faire and the other verbs you use every day, in one table, with examples and free exercises.",
   },
   "futur-proche": {
@@ -60,7 +60,7 @@ export const SEO: Record<string, { title: string; desc: string }> = {
     desc: "After a negation, un, une, des, du and de la become de: j’ai un chat → je n’ai pas de chat. Le, la, les don’t change. Examples and free exercises.",
   },
   questions: {
-    title: "Question words in French: how to ask questions with où, quand, pourquoi (A1)",
+    title: "Question words in French: how to ask with où, quand, pourquoi (A1)",
     desc: "Three ways to ask: tu viens ?, est-ce que tu viens ?, viens-tu ? Plus où, quand, comment, pourquoi, combien. Examples and free exercises.",
   },
   quel: {
@@ -156,7 +156,7 @@ export const SEO: Record<string, { title: string; desc: string }> = {
     desc: "Qui is the subject of the next verb: l’homme qui parle. Que is the object: le livre que je lis. A simple test to choose. Free exercises.",
   },
   "time-prepositions": {
-    title: "Depuis, pendant, il y a, dans, en in French: how to say for, ago, in (A2)",
+    title: "French time prepositions: depuis, pendant, il y a, dans, en (A2)",
     desc: "Depuis for something still going on, pendant for a closed period, il y a for ago, dans for in (future), en for how long it takes. Free exercises.",
   },
   "adverbs-ment": {
@@ -164,7 +164,7 @@ export const SEO: Record<string, { title: string; desc: string }> = {
     desc: "Add -ment to the feminine adjective: lente → lentement. Adjectives in -ant and -ent give -amment and -emment: évidemment. Free exercises.",
   },
   "demonstrative-pronouns": {
-    title: "Demonstrative pronouns in French: how to use celui, celle, ceux, celles (B1)",
+    title: "Demonstrative pronouns in French: celui, celle, ceux, celles (B1)",
     desc: "Celui, celle, ceux, celles mean this one, that one, the one(s), and agree with the noun they replace. With -ci, -là, qui, que, de. Free exercises.",
   },
   "possessive-pronouns": {
@@ -184,7 +184,7 @@ export const SEO: Record<string, { title: string; desc: string }> = {
     desc: "Avoir or être in the imparfait + past participle: j’avais fini, elle était partie. It means had done, before another past action. Free exercises.",
   },
   conditionnel: {
-    title: "Present conditional in French (conditionnel): how to form and use it (B1)",
+    title: "French present conditional (conditionnel): how to form and use it (B1)",
     desc: "Future stem + imparfait endings: je parlerais, je voudrais, j’irais. For polite requests, wishes, advice and hypotheses. Examples, free exercises.",
   },
   "si-clauses": {
@@ -216,7 +216,7 @@ export const SEO: Record<string, { title: string; desc: string }> = {
     desc: "They mean what, the thing that. Ce qui is a subject, ce que an object, ce dont replaces de: ce que je veux, ce dont j’ai besoin. Free exercises.",
   },
   indefinites: {
-    title: "Indefinite words in French: quelqu’un, quelque chose, chaque, chacun (B1)",
+    title: "Indefinite words in French: quelqu’un, quelque chose, chacun (B1)",
     desc: "Somebody, something, somewhere, each, every one, nobody, nothing: quelqu’un, quelque chose, chaque, chacun, personne, rien. Examples, free exercises.",
   },
   "futur-anterieur": {
@@ -228,7 +228,7 @@ export const SEO: Record<string, { title: string; desc: string }> = {
     desc: "Avoir or être in the conditional + past participle: j’aurais aimé. For regrets and si + plus-que-parfait: si j’avais su… Examples, free exercises.",
   },
   "pp-agreement-avoir": {
-    title: "Past participle agreement with avoir in French: when does it agree? (B2)",
+    title: "Past participle agreement with avoir: when does it agree? (B2)",
     desc: "With avoir the participle agrees only with a direct object placed before it: les fleurs que j’ai achetées. Rule, traps, examples and free exercises.",
   },
   passive: {
@@ -236,7 +236,7 @@ export const SEO: Record<string, { title: string; desc: string }> = {
     desc: "Être in the needed tense + past participle that agrees: le livre a été écrit par… Par or de? How to avoid the passive with on. Free exercises.",
   },
   lequel: {
-    title: "Lequel, auquel, duquel in French: how to use them after a preposition (B2)",
+    title: "Lequel, auquel, duquel in French: how to use them (B2)",
     desc: "After a preposition, lequel, laquelle, lesquels, lesquelles refer to things: la table sur laquelle… With à and de: auquel, duquel. Free exercises.",
   },
   "reported-speech": {
