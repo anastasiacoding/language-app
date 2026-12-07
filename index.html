@@ -59,7 +59,7 @@
       // An older service worker can answer the open content pages with the app shell. Drop it and load the real page once.
       (function () {
         var p = location.pathname;
-        if (!/\/(grammar|read|read-french-aloud|free-french-books|french-homework-help)\//.test(p)) return;
+        if (p === "/" || p === "/index.html") return;
         try { if (sessionStorage.getItem("fl-heal") === p) return; sessionStorage.setItem("fl-heal", p); } catch (e) {}
         var go = function () { location.reload(); };
         if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }).then(go, go);

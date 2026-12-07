@@ -40,7 +40,9 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // Open content pages are plain HTML for search engines: never answer them with the app shell.
         globIgnores: ["**/pos/**", "**/en-fr/**", "**/ipa/**", "**/gloss/**"],
-        navigateFallbackDenylist: [/\/(grammar|read|read-french-aloud|free-french-books|french-homework-help)\//],
+        // Only the app itself (the site root) is answered from the offline copy. Every other page
+        // (grammar, classics, homework help and any page added later) always comes from the server.
+        navigateFallbackAllowlist: [/^\/(index\.html)?$/],
         runtimeCaching: [{ urlPattern: /\/(ipa|gloss|en-fr|pos)\/[a-z_]{2}\.json$/, handler: "StaleWhileRevalidate", options: { cacheName: "dictionaries", expiration: { maxEntries: 800 } } }],
       },
     }),
