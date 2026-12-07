@@ -190,7 +190,7 @@ ${SIGNUP}`;
     path, title, description, body,
     jsonld: [{
       "@context": "https://schema.org", "@type": "WebPage", name: "Practice French pronunciation by reading aloud", url: SITE + path, description,
-      about: { "@type": "WebApplication", name: "French Lion", url: SITE + "/", applicationCategory: "EducationalApplication", operatingSystem: "Web, iOS, Android", offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" } },
+      publisher: { "@type": "Organization", name: "French Lion", url: SITE + "/", logo: `${SITE}/icon-512.png` },
     }],
   });
 }
