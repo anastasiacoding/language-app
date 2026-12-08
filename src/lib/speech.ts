@@ -45,7 +45,9 @@ let lastEnd = 0;
 // iPhone: a second SpeechRecognition object on the same page often gets a silent microphone.
 // So the page keeps ONE recognizer, reuses it for every recording (changing the language),
 // and never starts it again before the previous session has fully ended.
-let shared: any = null;
+// One recognizer per language: switching .lang on the same object (fr-FR → en-US for the meaning step)
+// leaves iPhone listening without transcribing anything.
+const shared: Record<string, any> = {};
 let owner: object | null = null; // the recording that currently controls the shared recognizer
 let running = false;
 let idleWaiters: (() => void)[] = [];
@@ -114,12 +116,12 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
     if (!mine()) return; // a newer recording took over
     if (freshNext) {
       freshNext = false;
-      shared = null; // the old recognizer stayed deaf: try a brand-new one
+      delete shared[lang]; // the old recognizer stayed deaf: try a brand-new one
     }
-    shared ??= new SR();
+    shared[lang] ??= new SR();
     segHeard = false;
     clearTimeout(stuckTimer);
-    rec = shared;
+    rec = shared[lang];
     rec.lang = lang;
     rec.continuous = true;
     rec.interimResults = true;
