@@ -41,6 +41,9 @@ export const silentMessage = () =>
     ? "The microphone opened but no words came through. Tap the microphone and try once more. If it keeps happening, swipe French Lion away in the app switcher and open it again."
     : "The microphone opened but no words came through. Tap the microphone and try once more. Tip: so Safari stops asking for the microphone every time, open Settings › Apps › Safari › Microphone and choose Allow.";
 let lastEnd = 0;
+/** A recording already ran since this page loaded (on iPhone the next one is often deaf). */
+let micUsed = false;
+export const micUsedOnPage = () => micUsed;
 
 // iPhone: a second SpeechRecognition object on the same page often gets a silent microphone.
 // So the page keeps ONE recognizer, reuses it for every recording (changing the language),
@@ -260,6 +263,7 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
   };
   active = recorder;
   owner = recorderToken;
+  micUsed = true;
 
   const first = () => {
     if (stopped) return;
