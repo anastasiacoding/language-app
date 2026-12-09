@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase, type WordRow } from "../lib/supabase";
-import { speechSupported, startRecognition, speechTrace, silentInput, silentMessage, type Recorder } from "../lib/speech";
+import { speechSupported, startRecognition, speechTrace, silentInput, silentMessage, isIOS, listenOnce, type Recorder, type OnceRecorder } from "../lib/speech";
 import { similar, tokenize } from "../lib/score";
 import { ipa } from "../lib/ipa";
 import { Header, Icon, Pron, Spinner, Wave, useMeaning } from "../components/ui";
@@ -45,11 +45,16 @@ export default function Review() {
   const [said, setSaid] = useState(0); // pronunciation right
   const [meant, setMeant] = useState(0); // meaning right
   const rec = useRef<Recorder | null>(null);
+  const once = useRef<OnceRecorder | null>(null); // iPhone: one recognizer per answer, never cut
+  const [phase, setPhase] = useState<"cue" | "listening">("listening");
   const startedAt = useRef(0);
 
   useEffect(() => {
     supabase.from("words").select("*").eq("learned", false).order("correct_streak").limit(15).then(({ data }) => setQueue((data ?? []).sort(() => Math.random() - 0.5)));
-    return () => rec.current?.abort();
+    return () => {
+      rec.current?.abort();
+      once.current?.cancel();
+    };
   }, []);
 
   // Tell right away when the microphone runs but nothing comes through.
@@ -68,6 +73,9 @@ export default function Review() {
   const stopMic = () => {
     rec.current?.abort();
     rec.current = null;
+    const o = once.current;
+    once.current = null;
+    o?.cancel();
     setListening(false);
   };
 
@@ -104,7 +112,13 @@ export default function Review() {
     setListening(false);
     const r = rec.current;
     rec.current = null;
-    const answer = ((await r?.stop()) ?? heardRef.current).trim();
+    const o = once.current;
+    once.current = null;
+    let answer: string;
+    if (o) {
+      o.finish();
+      answer = ((await o.done) || heardRef.current).trim();
+    } else answer = ((await r?.stop()) ?? heardRef.current).trim();
     setHeard(answer);
     if (!answer) {
       track("mic_empty", "review/" + step, speechTrace());
@@ -123,10 +137,31 @@ export default function Review() {
   };
 
   const mic = () => {
-    if (rec.current) return void finish();
+    if (rec.current || once.current) return void finish();
     resetStep();
     startedAt.current = Date.now();
     setListening(true);
+    if (isIOS() && w) {
+      // iPhone: hear the word, then answer; the recording ends by itself after a pause.
+      setPhase("cue");
+      const o = listenOnce(
+        step === "say" ? "fr-FR" : "en-US",
+        { text: w.word, lang: "fr-FR" },
+        (t) => {
+          heardRef.current = t;
+          setHeard(t);
+        },
+        (p) => {
+          setPhase(p);
+          if (p === "listening") startedAt.current = Date.now();
+        },
+      );
+      once.current = o;
+      o.done.then(() => {
+        if (once.current === o) void finish();
+      });
+      return;
+    }
     rec.current = startRecognition(
       step === "say" ? "fr-FR" : "en-US",
       (f, it) => {
@@ -247,7 +282,7 @@ export default function Review() {
           <button className={"mic" + (listening ? " rec" : "")} onClick={mic} aria-label={listening ? "Stop" : "Speak"}>
             {listening ? <span style={{ width: 26, height: 26, borderRadius: 6, background: "#FFF3E6" }} /> : <Icon name="mic" size={34} color="#FFF3E6" />}
           </button>
-          <span className="small muted">{listening ? "Listening… tap to finish" : prompt}</span>
+          <span className="small muted">{!listening ? prompt : once.current ? (phase === "cue" ? "Listen…" : "Your turn… stops by itself after a pause") : "Listening… tap to finish"}</span>
           <div className="row" style={{ gap: 8, justifyContent: "center" }}>
             <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={() => { stopMic(); setTyping(true); setMicErr(""); }}><Icon name="pen" size={16} /> Type instead</button>
             <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={skip}>{step === "mean" ? "Show the meaning" : "Skip"}</button>

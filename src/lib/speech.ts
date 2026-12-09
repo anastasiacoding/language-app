@@ -281,3 +281,107 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
   });
   return recorder;
 }
+
+/** iPhone/iPad (Safari and every iOS browser use WebKit). */
+export const isIOS = () =>
+  /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+/**
+ * iOS 27 workaround for short answers (WebKit bug 321436: after the first recording on a page, later
+ * recognizers open the microphone but never transcribe). What reportedly keeps them working:
+ * speak a short cue with speechSynthesis, start a NEW recognizer ~0.4 s after it ends, continuous = false,
+ * and never cut the session with stop()/abort(): let it end by itself after the pause.
+ */
+export interface OnceRecorder {
+  /** Stop waiting: resolves now with what was heard; the recognizer is left to end by itself. */
+  finish: () => void;
+  /** Forget this recording (leaving the screen, typing instead); the recognizer still ends by itself. */
+  cancel: () => void;
+  done: Promise<string>;
+}
+
+export function listenOnce(
+  lang: string,
+  cue: { text: string; lang: string } | null,
+  onUpdate: (text: string) => void,
+  onPhase?: (p: "cue" | "listening") => void,
+): OnceRecorder {
+  trace = [];
+  traceStart = Date.now();
+  mark(`${lang} ios-once${lastEnd ? ` · gap ${((Date.now() - lastEnd) / 1000).toFixed(0)}s` : " · first"}`);
+  const w = window as any;
+  const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+  let text = "";
+  let settled = false;
+  let resolveDone!: (s: string) => void;
+  const done = new Promise<string>((r) => (resolveDone = r));
+  const settle = () => {
+    if (settled) return;
+    settled = true;
+    resolveDone(text.trim());
+  };
+
+  let started = false;
+  const start = () => {
+    if (started || settled) return;
+    started = true;
+    onPhase?.("listening");
+    const rec = new SR(); // a new recognizer every time
+    rec.lang = lang;
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.onaudiostart = () => mark("audio");
+    rec.onsoundstart = () => mark("sound");
+    rec.onspeechstart = () => mark("speech");
+    rec.onresult = (e: any) => {
+      if (!text) mark("result");
+      let all = "";
+      for (let i = 0; i < e.results.length; i++) all += e.results[i][0].transcript;
+      text = all.trim();
+      if (!settled) onUpdate(text);
+    };
+    rec.onerror = (e: any) => mark("error:" + e.error);
+    const last = setTimeout(() => {
+      // last resort only: a session that never ends by itself
+      mark("abort 20s");
+      try { rec.abort(); } catch { /* ended */ }
+    }, 20000);
+    rec.onend = () => {
+      mark("end");
+      clearTimeout(last);
+      lastEnd = Date.now();
+      settle();
+    };
+    mark("start");
+    try {
+      rec.start();
+    } catch {
+      mark("start failed");
+      settle();
+    }
+  };
+
+  const synth = w.speechSynthesis as SpeechSynthesis | undefined;
+  if (cue && synth) {
+    onPhase?.("cue");
+    try { synth.cancel(); } catch { /* nothing to cancel */ }
+    const u = new SpeechSynthesisUtterance(cue.text);
+    u.lang = cue.lang;
+    u.rate = 0.9;
+    const v = synth.getVoices().find((x) => x.lang.replace("_", "-").startsWith(cue.lang.slice(0, 2)) && /enhanced|premium/i.test(x.name))
+      ?? synth.getVoices().find((x) => x.lang.replace("_", "-").startsWith(cue.lang.slice(0, 2)));
+    if (v) u.voice = v;
+    u.onstart = () => mark("cue");
+    u.onend = () => { mark("cue end"); setTimeout(start, 400); };
+    u.onerror = () => { mark("cue error"); setTimeout(start, 400); };
+    synth.speak(u);
+    setTimeout(start, 2500 + cue.text.length * 120); // if the phone never reports the end of the cue
+  } else start();
+
+  return {
+    finish: settle,
+    cancel: () => { settled = true; resolveDone(""); },
+    done,
+  };
+}
