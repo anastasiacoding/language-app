@@ -3,6 +3,10 @@ import { useNavigate, useParams } from "react-router-dom";
 import { supabase, type WordRow } from "../lib/supabase";
 import { speechSupported, startRecognition, speechTrace, silentInput, silentMessage, isIOS, listenOnce, type Recorder, type OnceRecorder } from "../lib/speech";
 import { similar, tokenize } from "../lib/score";
+import { spellNumbers } from "../lib/numbers";
+
+// Short words that say nothing about the meaning on their own.
+const FILLER = new Set(["to", "a", "an", "the", "of", "in", "on", "at", "or", "be", "is", "it", "by", "for", "and", "one", "s"]);
 import { ipa } from "../lib/ipa";
 import { Header, Icon, Pron, Spinner, Wave, useMeaning } from "../components/ui";
 import { track } from "../lib/analytics";
@@ -91,14 +95,17 @@ export default function Review() {
     if (!w) return;
     let ok: boolean;
     if (step === "say") {
+      answer = spellNumbers(answer, "fr");
       ok = tokenize(answer).some((t) => similar(t, tokenize(w.word)[0] ?? w.word, 0.8)) || similar(answer.toLowerCase(), w.word.toLowerCase(), 0.8);
       // Speech recognition writes a homophone for short words ("ses" → "ces", "c'est"): compare the sound instead.
       if (!ok) ok = await soundsSame(w.word, answer);
       if (ok) setSaid((n) => n + 1);
       track("review_word", "review/say", ok ? "right" : "wrong");
     } else {
-      const ref = tokenize(meaning + " " + w.translation);
-      ok = ref.length > 0 && tokenize(answer).some((t) => ref.some((r) => r.length > 2 && similar(t, r, 0.75)));
+      answer = spellNumbers(answer, "en");
+      // Short meanings count too ("us", "we", "my"), but only as an exact match, and never filler words.
+      const ref = tokenize(spellNumbers(meaning + " " + w.translation, "en")).filter((r) => !FILLER.has(r));
+      ok = ref.length > 0 && tokenize(answer).some((t) => !FILLER.has(t) && ref.some((r) => (r.length > 2 ? similar(t, r, 0.75) : t === r)));
       if (ok) setMeant((n) => n + 1);
       track("review_word", "review/mean", ok ? "right" : "wrong");
       // Remembering the meaning is what makes a word "learned".
@@ -273,6 +280,11 @@ export default function Review() {
         </div>
       ) : (
         <div className="micdock">
+          {listening && once.current && (
+            <p className={"turn" + (phase === "cue" ? "" : " go")} aria-live="polite">
+              {phase === "cue" ? "🔈 Listen…" : "🎙 Your turn: speak now"}
+            </p>
+          )}
           {listening && <Wave signal={heard} />}
           {quiet && (
             <p className="small center" style={{ color: "var(--scarlet)", margin: 0 }}>
@@ -282,7 +294,8 @@ export default function Review() {
           <button className={"mic" + (listening ? " rec" : "")} onClick={mic} aria-label={listening ? "Stop" : "Speak"}>
             {listening ? <span style={{ width: 26, height: 26, borderRadius: 6, background: "#FFF3E6" }} /> : <Icon name="mic" size={34} color="#FFF3E6" />}
           </button>
-          <span className="small muted">{!listening ? prompt : once.current ? (phase === "cue" ? "Listen…" : "Your turn… stops by itself after a pause") : "Listening… tap to finish"}</span>
+          <span className="small muted">{!listening ? prompt : once.current ? (phase === "cue" ? "The word first, then you" : "Stops by itself after a pause") : "Listening… tap to finish"}</span>
+          {!listening && isIOS() && <span className="xs muted">🔈 Turn the sound on to hear the word before you speak.</span>}
           <div className="row" style={{ gap: 8, justifyContent: "center" }}>
             <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={() => { stopMic(); setTyping(true); setMicErr(""); }}><Icon name="pen" size={16} /> Type instead</button>
             <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={skip}>{step === "mean" ? "Show the meaning" : "Skip"}</button>
