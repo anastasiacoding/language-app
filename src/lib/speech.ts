@@ -39,7 +39,7 @@ const standalone = () => !!(navigator as any).standalone || matchMedia("(display
 export const silentMessage = () =>
   standalone()
     ? "The microphone opened but no words came through. Tap the microphone and try once more. If it keeps happening, swipe French Lion away in the app switcher and open it again."
-    : "The microphone opened but no words came through. Tap the microphone and try once more. Tip: so Safari stops asking for the microphone every time, open Settings › Apps › Safari › Microphone and choose Allow.";
+    : "The microphone opened but no words came through. Tap the microphone and try once more. If it keeps happening, wait a few seconds before tapping, or reload the page.";
 let lastEnd = 0;
 
 // iPhone: a second SpeechRecognition object on the same page often gets a silent microphone.
@@ -69,7 +69,7 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
   const hadPrevious = !!active || Date.now() - lastEnd < 400;
   trace = [];
   traceStart = Date.now();
-  mark(`${lang}${standalone() ? " app" : " browser"}`);
+  mark(`${lang}${standalone() ? " app" : " browser"}${lastEnd ? ` · gap ${((Date.now() - lastEnd) / 1000).toFixed(0)}s` : " · first"}`);
   active?.abort();
   const w = window as any;
   const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
