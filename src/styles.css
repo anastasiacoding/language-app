@@ -198,7 +198,7 @@ textarea.input { height: auto; min-height: 160px; padding: 12px 16px; resize: ve
 .quote-note { margin: 0; font-size: 13px; }
 .quote-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .quote-foot a { color: var(--scarlet); font-weight: 600; text-decoration: none; }
-.faq { display: flex; flex-direction: column; }
+.faq { display: flex; flex-direction: column; margin-top: 18px; }
 .faq-label { color: var(--muted); margin-bottom: 4px; }
 .faq details { border-top: 1px solid var(--line); }
 .faq details:last-child { border-bottom: 1px solid var(--line); }
