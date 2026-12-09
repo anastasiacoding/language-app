@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase, latestConsents, setConsent, saveWords, type TextRow } from "../lib/supabase";
-import { speechTrace, silentInput, silentMessage, speechSupported, startRecognition, type Recorder } from "../lib/speech";
+import { speechTrace, silentInput, silentMessage, speechSupported, startRecognition, isIOS, type Recorder } from "../lib/speech";
 import { scoreReading, scoreRetelling, scoreTranslation, splitPassages, tokenize, retellKeywords, type RetellResult } from "../lib/score";
 import { checkGrammar } from "../lib/books";
 import { translateFrEn, translateLong } from "../lib/translate";
@@ -59,6 +59,28 @@ function MicDock({ recording, onToggle, hint, onRestart, warning, signal }: { re
   );
 }
 
+type FreshState = {
+  step: Step;
+  passage_index: number;
+  reading: { score: number; bad: number[] } | null;
+  translation: { score: number; reference: string; missed: string[]; said: string } | null;
+  retell: (RetellResult & { said: string }) | null;
+  unknown: number[];
+  startedAt: number;
+  kept: string;
+  at: number;
+};
+function takeFresh(id?: string): FreshState | null {
+  try {
+    const raw = sessionStorage.getItem("fl-fresh-" + id);
+    sessionStorage.removeItem("fl-fresh-" + id);
+    const st = raw ? (JSON.parse(raw) as FreshState) : null;
+    return st && Date.now() - st.at < 10 * 60_000 ? st : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function Session() {
   const { id } = useParams();
   const nav = useNavigate();
@@ -108,6 +130,21 @@ export default function Session() {
   useEffect(() => {
     (async () => {
       const { data } = await supabase.from("texts").select("*").eq("id", id).maybeSingle();
+      const saved = takeFresh(id);
+      if (data && saved) {
+        data.passage_index = saved.passage_index;
+        setStep(saved.step);
+        if (saved.reading) setReading({ score: saved.reading.score, bad: new Set(saved.reading.bad) });
+        if (saved.translation) setTranslation(saved.translation);
+        if (saved.retell) setRetell(saved.retell);
+        setUnknown(new Set(saved.unknown));
+        startedAt.current = saved.startedAt;
+        if (saved.kept) {
+          kept.current = saved.kept;
+          setHeard(saved.kept);
+          keepNext.current = true;
+        }
+      }
       setText(data);
       const c = await latestConsents();
       setVoiceOk(!!c.voice);
@@ -136,6 +173,37 @@ export default function Session() {
   const chunks = useMemo(() => passage.split(/\s+/).filter(Boolean), [passage]);
   const chunkTokens = useMemo(() => chunks.map((c) => tokenize(c).length), [chunks]);
   const suggested = useMemo(() => retellKeywords(passage), [passage]);
+
+  /**
+   * iPhone (iOS 27): only the first recording after the page loads hears anything. So on iPhone every new
+   * recording step starts on a freshly loaded page: save where we are, reload, and pick up from there.
+   */
+  const keepNext = useRef(false);
+  const micUsed = useRef(false); // a recording already ran on this page
+  const fresh = (patch: Partial<FreshState>): boolean => {
+    if (!isIOS() || !text) return false;
+    recRef.current?.abort();
+    recRef.current = null;
+    const st: FreshState = {
+      step,
+      passage_index: text.passage_index,
+      reading: reading ? { score: reading.score, bad: Array.from(reading.bad) } : null,
+      translation,
+      retell,
+      unknown: Array.from(unknown),
+      startedAt: startedAt.current,
+      kept: "",
+      at: Date.now(),
+      ...patch,
+    };
+    try {
+      sessionStorage.setItem("fl-fresh-" + id, JSON.stringify(st));
+    } catch {
+      return false;
+    }
+    location.reload();
+    return true;
+  };
 
   const resetCapture = () => {
     kept.current = "";
@@ -169,6 +237,10 @@ export default function Session() {
   };
 
   const startRec = (lang: string, onDone: (said: string) => void, autoDone?: (said: string) => boolean, keep = false) => {
+    if (keepNext.current) {
+      keep = true;
+      keepNext.current = false;
+    }
     if (!keep) resetCapture();
     else setErr("");
     recStart.current = Date.now();
@@ -209,11 +281,14 @@ export default function Session() {
       stopAndFinish(onDone);
       return;
     }
+    if (micUsed.current && fresh({ kept: keepNext.current ? kept.current : "" })) return;
+    micUsed.current = true;
     startRec(lang, onDone, autoDone);
   };
 
   /** Throws away what was said so far and listens again. */
   const restart = (lang: string, onDone: (said: string) => void, autoDone?: (said: string) => boolean) => {
+    if (fresh({})) return;
     recRef.current?.abort();
     recRef.current = null;
     finishing.current = false;
@@ -223,6 +298,7 @@ export default function Session() {
   /** Restarts the microphone after a warning, keeping what was heard so far. */
   const resume = (lang: string, onDone: (said: string) => void, autoDone?: (said: string) => boolean) => {
     kept.current = [heard, interim].join(" ").trim();
+    if (fresh({ kept: kept.current })) return;
     recRef.current?.abort();
     recRef.current = null;
     finishing.current = false;
@@ -305,6 +381,7 @@ export default function Session() {
   };
 
   const nextPassage = () => {
+    if (fresh({ step: "read", passage_index: text!.passage_index + 1, reading: null, translation: null, retell: null, unknown: [], startedAt: Date.now() })) return;
     setText({ ...text!, passage_index: text!.passage_index + 1 });
     setReading(null);
     setTranslation(null);
@@ -393,8 +470,8 @@ export default function Session() {
               </div>
               {picked === null && <p className="xs muted center">Tap a word to see how it’s pronounced.</p>}
               <div className="row" style={{ gap: 10 }}>
-                <button className="btn" onClick={() => { setReading(null); setPicked(null); resetCapture(); }}><Icon name="refresh" size={18} /> Again</button>
-                <button className="btn primary" onClick={() => { resetCapture(); setTyping(false); setStep("translate"); }}>Next</button>
+                <button className="btn" onClick={() => { if (fresh({ reading: null })) return; setReading(null); setPicked(null); resetCapture(); }}><Icon name="refresh" size={18} /> Again</button>
+                <button className="btn primary" onClick={() => { if (fresh({ step: "translate" })) return; resetCapture(); setTyping(false); setStep("translate"); }}>Next</button>
               </div>
             </>
           ) : (
@@ -434,8 +511,8 @@ export default function Session() {
               </div>
               <p className="xs muted">The score compares meaning word by word, so it’s approximate. Machine translation by MyMemory.</p>
               <div className="row" style={{ gap: 10 }}>
-                <button className="btn" onClick={() => { setTranslation(null); resetCapture(); setTyping(false); }}><Icon name="refresh" size={18} /> Again</button>
-                <button className="btn primary" onClick={() => { resetCapture(); setTyping(false); setStep("retell"); }}>Next</button>
+                <button className="btn" onClick={() => { if (fresh({ translation: null })) return; setTranslation(null); resetCapture(); setTyping(false); }}><Icon name="refresh" size={18} /> Again</button>
+                <button className="btn primary" onClick={() => { if (fresh({ step: "retell" })) return; resetCapture(); setTyping(false); setStep("retell"); }}>Next</button>
               </div>
               <button className="btn ghost" onClick={() => { const said = translation.said; setTranslation(null); resetCapture(); setTyped(said); setTyping(true); }}><Icon name="pen" size={18} /> Edit as text</button>
             </>
@@ -488,7 +565,7 @@ export default function Session() {
               </div>
               <p className="xs muted">Grammar is checked by LanguageTool. “Words from the passage” counts the passage’s key words you used, not how well the story is told.</p>
               <div className="row" style={{ gap: 10 }}>
-                <button className="btn" onClick={() => { setRetell(null); resetCapture(); setTyping(false); }}><Icon name="refresh" size={18} /> Again</button>
+                <button className="btn" onClick={() => { if (fresh({ retell: null })) return; setRetell(null); resetCapture(); setTyping(false); }}><Icon name="refresh" size={18} /> Again</button>
                 <button className="btn primary" disabled={busy} onClick={saveAll}>{busy ? "Saving…" : "See results"}</button>
               </div>
               <button className="btn ghost" onClick={() => { const said = retell.said; setRetell(null); resetCapture(); setTyped(said); setTyping(true); }}><Icon name="pen" size={18} /> Edit as text</button>
