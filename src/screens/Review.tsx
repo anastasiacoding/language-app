@@ -6,7 +6,7 @@ import { similar, tokenize } from "../lib/score";
 import { spellNumbers } from "../lib/numbers";
 
 // Short words that say nothing about the meaning on their own.
-const FILLER = new Set(["to", "a", "an", "the", "of", "in", "on", "at", "or", "be", "is", "it", "by", "for", "and", "one", "s"]);
+const FILLER = new Set(["to", "a", "an", "the", "of", "in", "on", "at", "or", "is", "it", "by", "for", "and", "one", "s"]);
 import { ipa } from "../lib/ipa";
 import { Header, Icon, Pron, Spinner, Wave, useMeaning } from "../components/ui";
 import { track } from "../lib/analytics";
