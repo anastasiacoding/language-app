@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase, type WordRow } from "../lib/supabase";
-import { speechSupported, startRecognition, speechTrace, silentInput, silentMessage, isIOS, listenOnce, micUsedOnPage, type Recorder, type OnceRecorder } from "../lib/speech";
+import { speechSupported, startRecognition, speechTrace, silentInput, silentMessage, isIOS, listenOnce, type Recorder, type OnceRecorder } from "../lib/speech";
 import { similar, tokenize } from "../lib/score";
 import { spellNumbers } from "../lib/numbers";
 
@@ -25,17 +25,6 @@ async function soundsSame(word: string, said: string): Promise<boolean> {
 }
 
 type Step = "say" | "mean";
-const FRESH_KEY = "fl-fresh-review";
-function takeFresh(): { queue: WordRow[]; i: number; step: Step; said: number; meant: number } | null {
-  try {
-    const raw = sessionStorage.getItem(FRESH_KEY);
-    sessionStorage.removeItem(FRESH_KEY);
-    const st = raw ? JSON.parse(raw) : null;
-    return st && Date.now() - st.at < 10 * 60_000 ? st : null;
-  } catch {
-    return null;
-  }
-}
 type Outcome = { ok: boolean; skipped?: boolean } | null;
 
 /**
@@ -65,15 +54,7 @@ export default function Review() {
   const startedAt = useRef(0);
 
   useEffect(() => {
-    const saved = takeFresh();
-    if (saved) {
-      setQueue(saved.queue);
-      setI(saved.i);
-      setStep(saved.step);
-      setSaid(saved.said);
-      setMeant(saved.meant);
-    } else
-      supabase.from("words").select("*").eq("learned", false).order("correct_streak").limit(15).then(({ data }) => setQueue((data ?? []).sort(() => Math.random() - 0.5)));
+    supabase.from("words").select("*").eq("learned", false).order("correct_streak").limit(15).then(({ data }) => setQueue((data ?? []).sort(() => Math.random() - 0.5)));
     return () => {
       rec.current?.abort();
       once.current?.cancel();
@@ -92,19 +73,6 @@ export default function Review() {
 
   if (!queue) return <div className="screen" style={{ alignItems: "center", paddingTop: 80 }}><Spinner /></div>;
   const w = queue[i];
-
-  /** iPhone: every recording starts on a freshly loaded page, where the microphone works like the first time. */
-  const fresh = (next: { i: number; step: Step }): boolean => {
-    if (!isIOS() || !micUsedOnPage() || !queue) return false;
-    try {
-      sessionStorage.setItem(FRESH_KEY, JSON.stringify({ queue, ...next, said, meant, at: Date.now() }));
-    } catch {
-      return false;
-    }
-    rec.current?.abort();
-    location.reload();
-    return true;
-  };
 
   const stopMic = () => {
     rec.current?.abort();
@@ -177,11 +145,10 @@ export default function Review() {
 
   const mic = () => {
     if (rec.current || once.current) return void finish();
-    if (fresh({ i, step })) return;
     resetStep();
     startedAt.current = Date.now();
     setListening(true);
-    if (false && isIOS() && w) {
+    if (isIOS() && w) {
       // iPhone: hear the word, then answer; the recording ends by itself after a pause.
       setPhase("cue");
       const o = listenOnce(
@@ -222,11 +189,7 @@ export default function Review() {
     stopMic();
     resetStep();
     const k = steps.indexOf(step);
-    if (k < steps.length - 1) {
-      if (fresh({ i, step: steps[k + 1] })) return;
-      return setStep(steps[k + 1]);
-    }
-    if (i + 1 < queue.length && fresh({ i: i + 1, step: steps[0] })) return;
+    if (k < steps.length - 1) return setStep(steps[k + 1]);
     setStep(steps[0]);
     setTyping(!speechSupported());
     setI(i + 1);
@@ -332,6 +295,7 @@ export default function Review() {
             {listening ? <span style={{ width: 26, height: 26, borderRadius: 6, background: "#FFF3E6" }} /> : <Icon name="mic" size={34} color="#FFF3E6" />}
           </button>
           <span className="small muted">{!listening ? prompt : once.current ? (phase === "cue" ? "The word first, then you" : "Stops by itself after a pause") : "Listening… tap to finish"}</span>
+          {!listening && isIOS() && <span className="xs muted">🔈 Turn the sound on to hear the word before you speak.</span>}
           <div className="row" style={{ gap: 8, justifyContent: "center" }}>
             <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={() => { stopMic(); setTyping(true); setMicErr(""); }}><Icon name="pen" size={16} /> Type instead</button>
             <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={skip}>{step === "mean" ? "Show the meaning" : "Skip"}</button>

@@ -136,7 +136,8 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
       audioStarted = true;
       clearTimeout(stuckTimer);
       stuckTimer = setTimeout(() => {
-        if (stopped || segHeard || !mine() || stuckRestarts >= 2) return;
+        // iPhone: cutting a silent session (while the person is still thinking) leaves every later one deaf.
+        if (stopped || segHeard || !mine() || stuckRestarts >= 2 || isIOS()) return;
         stuckRestarts++;
         mark("restart");
         track("mic_restart", "speech", "stuck");
