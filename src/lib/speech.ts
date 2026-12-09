@@ -300,6 +300,8 @@ export interface OnceRecorder {
   done: Promise<string>;
 }
 
+let onceAlive: any = null; // the last iOS recognizer, until it has ended by itself
+
 export function listenOnce(
   lang: string,
   cue: { text: string; lang: string } | null,
@@ -311,8 +313,12 @@ export function listenOnce(
   mark(`${lang} ios-once${lastEnd ? ` · gap ${((Date.now() - lastEnd) / 1000).toFixed(0)}s` : " · first"}`);
   const w = window as any;
   const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+  const synth = w.speechSynthesis as SpeechSynthesis | undefined;
   let text = "";
   let settled = false;
+  let finishing = false; // the person tapped stop
+  let retries = 0; // silent sessions restarted so the person has time to speak
+  let current: any = null;
   let resolveDone!: (s: string) => void;
   const done = new Promise<string>((r) => (resolveDone = r));
   const settle = () => {
@@ -321,36 +327,45 @@ export function listenOnce(
     resolveDone(text.trim());
   };
 
-  let started = false;
   const start = () => {
-    if (started || settled) return;
-    started = true;
+    if (settled) return;
     onPhase?.("listening");
     const rec = new SR(); // a new recognizer every time
+    current = rec;
+    onceAlive = rec;
+    const mine = () => current === rec;
     rec.lang = lang;
     rec.continuous = false;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
-    rec.onaudiostart = () => mark("audio");
-    rec.onsoundstart = () => mark("sound");
-    rec.onspeechstart = () => mark("speech");
+    rec.onaudiostart = () => mine() && mark("audio");
+    rec.onspeechstart = () => mine() && mark("speech");
     rec.onresult = (e: any) => {
+      if (!mine()) return;
       if (!text) mark("result");
       let all = "";
       for (let i = 0; i < e.results.length; i++) all += e.results[i][0].transcript;
       text = all.trim();
       if (!settled) onUpdate(text);
     };
-    rec.onerror = (e: any) => mark("error:" + e.error);
+    rec.onerror = (e: any) => mine() && mark("error:" + e.error);
     const last = setTimeout(() => {
-      // last resort only: a session that never ends by itself
-      mark("abort 20s");
+      if (mine()) mark("abort 20s");
       try { rec.abort(); } catch { /* ended */ }
     }, 20000);
     rec.onend = () => {
-      mark("end");
       clearTimeout(last);
       lastEnd = Date.now();
+      if (onceAlive === rec) onceAlive = null;
+      if (!mine()) return;
+      mark("end");
+      // Ended before the person said anything: give them more time with a fresh, silent cue.
+      if (!text && !finishing && !settled && retries < 2) {
+        retries++;
+        mark("again");
+        cueThen(true);
+        return;
+      }
       settle();
     };
     mark("start");
@@ -362,25 +377,58 @@ export function listenOnce(
     }
   };
 
-  const synth = w.speechSynthesis as SpeechSynthesis | undefined;
-  if (cue && synth) {
-    onPhase?.("cue");
+  const cueThen = (silent: boolean) => {
+    if (!synth || (!cue && !silent)) return void setTimeout(start, 50);
+    if (!silent) onPhase?.("cue");
+    let begun = false;
+    const go = () => {
+      if (begun) return;
+      begun = true;
+      setTimeout(start, 400);
+    };
     try { synth.cancel(); } catch { /* nothing to cancel */ }
-    const u = new SpeechSynthesisUtterance(cue.text);
-    u.lang = cue.lang;
+    const u = new SpeechSynthesisUtterance(cue?.text || " ");
+    u.lang = cue?.lang || lang;
     u.rate = 0.9;
-    const v = synth.getVoices().find((x) => x.lang.replace("_", "-").startsWith(cue.lang.slice(0, 2)) && /enhanced|premium/i.test(x.name))
-      ?? synth.getVoices().find((x) => x.lang.replace("_", "-").startsWith(cue.lang.slice(0, 2)));
+    if (silent) u.volume = 0;
+    const voices = synth.getVoices();
+    const two = u.lang.slice(0, 2);
+    const v = voices.find((x) => x.lang.replace("_", "-").startsWith(two) && /enhanced|premium/i.test(x.name)) ?? voices.find((x) => x.lang.replace("_", "-").startsWith(two));
     if (v) u.voice = v;
-    u.onstart = () => mark("cue");
-    u.onend = () => { mark("cue end"); setTimeout(start, 400); };
-    u.onerror = () => { mark("cue error"); setTimeout(start, 400); };
+    u.onstart = () => mark(silent ? "cue·silent" : "cue");
+    u.onend = () => { mark("cue end"); go(); };
+    u.onerror = () => { mark("cue error"); go(); };
     synth.speak(u);
-    setTimeout(start, 2500 + cue.text.length * 120); // if the phone never reports the end of the cue
-  } else start();
+    setTimeout(go, 2500 + (cue?.text.length ?? 0) * 120); // the phone never reported the end of the cue
+  };
+
+  // A recognizer from the previous answer may still be finishing: let it end by itself first.
+  const t0 = Date.now();
+  const begin = () => {
+    if (settled) return;
+    if (onceAlive && Date.now() - t0 < 2500) return void setTimeout(begin, 100);
+    if (onceAlive) {
+      mark("old abort");
+      try { onceAlive.abort(); } catch { /* ended */ }
+      onceAlive = null;
+    }
+    cueThen(false);
+  };
+  begin();
 
   return {
-    finish: settle,
+    finish: () => {
+      finishing = true;
+      if (text) return settle();
+      // The words often arrive just after the person stops talking: wait a little for them.
+      const t = setInterval(() => {
+        if (text || settled) {
+          clearInterval(t);
+          settle();
+        }
+      }, 100);
+      setTimeout(() => { clearInterval(t); settle(); }, 2000);
+    },
     cancel: () => { settled = true; resolveDone(""); },
     done,
   };
