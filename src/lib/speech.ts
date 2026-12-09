@@ -133,17 +133,17 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
       audioStarted = true;
       clearTimeout(stuckTimer);
       stuckTimer = setTimeout(() => {
-        if (stopped || segHeard || !mine() || stuckRestarts >= 2) return;
+        if (stopped || segHeard || !mine() || stuckRestarts >= 3) return;
         stuckRestarts++;
         mark("restart");
         track("mic_restart", "speech", "stuck");
-        if (stuckRestarts === 2) freshNext = true;
+        if (stuckRestarts >= 2) freshNext = true;
         try {
           rec?.abort(); // onend follows and starts listening again
         } catch {
           /* already stopped */
         }
-      }, 4000);
+      }, 2500);
     };
     rec.onresult = (e: any) => {
       if (!finalText && !interim) mark("result");
@@ -271,6 +271,13 @@ export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], o
     }
   };
   // Let the previous session end completely, then give iPhone a moment to hand the microphone back.
-  waitIdle(1000).then(() => (hadPrevious ? setTimeout(first, 250) : first()));
+  // Short recordings one after another (word practice) come back deaf on iPhone when the next one starts
+  // too soon after the previous one ended: keep at least 1.2 s between them.
+  waitIdle(1000).then(() => {
+    const gap = 1200 - (Date.now() - lastEnd);
+    if (gap > 0) setTimeout(first, gap);
+    else if (hadPrevious) setTimeout(first, 250);
+    else first();
+  });
   return recorder;
 }
