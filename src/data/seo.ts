@@ -116,7 +116,7 @@ export const SEO: Record<string, { title: string; desc: string }> = {
     desc: "Imparfait for the background: habits, descriptions, ongoing actions. Passé composé for events that happened. Clear rule, examples, free exercises.",
   },
   "futur-simple": {
-    title: "Futur simple in French: how to form it, with irregular verbs (A2)",
+    title: "Futur simple in French: how to form it, examples and irregulars (A2)",
     desc: "Add -ai, -as, -a, -ons, -ez, -ont to the infinitive: je parlerai. Irregular stems: ser-, aur-, ir-, fer-, pourr-. Table, examples, free exercises.",
   },
   "passe-recent": {

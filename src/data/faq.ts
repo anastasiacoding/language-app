@@ -29,6 +29,7 @@ export const FAQ: Record<string, [string, string][]> = {
     ["How do you form the futur simple?", "Take the infinitive and add -ai, -as, -a, -ons, -ez, -ont: je parlerai, tu finiras. Verbs in -re drop the final e: prendre → je prendrai."],
     ["Futur simple or futur proche?", "Futur proche (je vais partir) is for plans and the near future, and is more common in speech. Futur simple (je partirai) is more neutral or formal, and is used for predictions, promises and after quand."],
     ["Which verbs are irregular in the futur simple?", "Only the stem changes, the endings stay the same: être → ser-, avoir → aur-, aller → ir-, faire → fer-, venir → viendr-, voir → verr-, pouvoir → pourr-, vouloir → voudr-, devoir → devr-, savoir → saur-."],
+    ["What are some examples of the futur simple?", "Demain, je parlerai à mon chef. Nous finirons à six heures. Il fera beau ce week-end. Tu seras là ? Elles viendront avec nous. Quand j’aurai le temps, je lirai ce livre."],
   ],
   lequel: [
     ["Lequel or quel?", "Quel goes before a noun: quel livre ? Lequel replaces the noun: which one? J’ai deux livres. Lequel veux-tu ? It agrees: lequel, laquelle, lesquels, lesquelles."],
@@ -84,5 +85,13 @@ export const FAQ: Record<string, [string, string][]> = {
   ],
   "passe-aux": [
     ["Which verbs take avoir in the passé composé?", "Almost all of them: j’ai mangé, j’ai fini, j’ai pris. Être goes only with about 15 verbs of movement or change of state (aller, venir, partir, arriver, naître, mourir…) and with all reflexive verbs: je me suis levé."],
+  ],
+  "passe-simple": [
+    ["Why do La Fontaine’s fables use the passé simple?", "It is the past tense of written stories: novels, tales and fables. In La Cigale et la Fourmi: « La Cigale, ayant chanté tout l’été, se trouva fort dépourvue quand la bise fut venue. » In speech the French use the passé composé instead: elle s’est trouvée."],
+    ["Do I need to use the passé simple?", "Only to recognise it when you read. In conversation and in most writing use the passé composé: il parla = il a parlé, ils vinrent = ils sont venus, elle fut = elle a été."],
+  ],
+  "pronominal-pc": [
+    ["Être or avoir with reflexive verbs in the passé composé?", "Always être: je me suis levé, elle s’est habillée, nous nous sommes promenés."],
+    ["When doesn’t the participle agree with a reflexive verb?", "When the reflexive pronoun is not the direct object: elle s’est lavé les mains (the object is les mains); ils se sont parlé (parler à quelqu’un, so se is indirect)."],
   ],
 };
