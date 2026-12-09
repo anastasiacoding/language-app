@@ -65,7 +65,8 @@ const waitIdle = (ms: number) =>
  * Restarts quietly when the browser stops after a pause, until stop() or abort() is called.
  */
 export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], onError?: Handlers["onError"], onAutoEnd?: Handlers["onAutoEnd"]): Recorder {
-  if (isIOS()) return iosChain(lang, onUpdate, onError, onAutoEnd);
+  // iosChain (fresh recognizers that end after each pause) cut people off while they thought: not used for texts.
+  void iosChain;
   // iPhone needs a moment to release the microphone after the previous recognizer
   const hadPrevious = !!active || Date.now() - lastEnd < 400;
   trace = [];
