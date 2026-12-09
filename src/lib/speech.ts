@@ -65,6 +65,7 @@ const waitIdle = (ms: number) =>
  * Restarts quietly when the browser stops after a pause, until stop() or abort() is called.
  */
 export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], onError?: Handlers["onError"], onAutoEnd?: Handlers["onAutoEnd"]): Recorder {
+  if (isIOS()) return iosChain(lang, onUpdate, onError, onAutoEnd);
   // iPhone needs a moment to release the microphone after the previous recognizer
   const hadPrevious = !!active || Date.now() - lastEnd < 400;
   trace = [];
@@ -432,4 +433,145 @@ export function listenOnce(
     cancel: () => { settled = true; resolveDone(""); },
     done,
   };
+}
+
+
+/**
+ * iPhone version of startRecognition for long answers (reading, translation, retelling).
+ * Same workaround as listenOnce: each stretch of speech gets a NEW recognizer with continuous = false,
+ * started after a short silent speechSynthesis cue, and never cut with stop()/abort().
+ * When one ends after a pause, the next one starts, and the text adds up.
+ */
+function iosChain(lang: string, onUpdate: Handlers["onUpdate"], onError?: Handlers["onError"], onAutoEnd?: Handlers["onAutoEnd"]): Recorder {
+  trace = [];
+  traceStart = Date.now();
+  mark(`${lang} ios-chain${lastEnd ? ` · gap ${((Date.now() - lastEnd) / 1000).toFixed(0)}s` : " · first"}`);
+  active?.abort();
+  const w = window as any;
+  const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+  const synth = w.speechSynthesis as SpeechSynthesis | undefined;
+  let finalText = "";
+  let seg = "";
+  let stopped = false;
+  let quiet = 0; // stretches in a row that heard nothing
+  let segments = 0;
+  let current: any = null;
+  let endWaiter: (() => void) | null = null;
+
+  const startSeg = () => {
+    if (stopped) return;
+    const rec = new SR();
+    current = rec;
+    onceAlive = rec;
+    const mine = () => current === rec;
+    segments++;
+    seg = "";
+    rec.lang = lang;
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.onaudiostart = () => mine() && mark("audio");
+    rec.onspeechstart = () => mine() && mark("speech");
+    rec.onresult = (e: any) => {
+      if (!mine()) return;
+      if (!finalText && !seg) mark("result");
+      let all = "";
+      for (let i = 0; i < e.results.length; i++) all += e.results[i][0].transcript;
+      seg = all.trim();
+      if (!stopped) onUpdate(finalText, seg);
+    };
+    rec.onerror = (e: any) => {
+      if (!mine()) return;
+      mark("error:" + e.error);
+      if ((e.error === "not-allowed" || e.error === "service-not-allowed") && segments === 1 && !finalText) {
+        stopped = true;
+        onError?.("Microphone access was blocked. Allow it for this site in your browser settings, then try again.");
+      }
+    };
+    const last = setTimeout(() => {
+      try { rec.abort(); } catch { /* ended */ }
+    }, 30000);
+    rec.onend = () => {
+      clearTimeout(last);
+      lastEnd = Date.now();
+      if (onceAlive === rec) onceAlive = null;
+      if (!mine()) return;
+      mark("end");
+      if (seg) {
+        finalText += (finalText ? " " : "") + seg;
+        seg = "";
+        quiet = 0;
+        onUpdate(finalText, "");
+      } else quiet++;
+      if (stopped) return void endWaiter?.();
+      if (quiet > 6) {
+        stopped = true;
+        return void onAutoEnd?.();
+      }
+      cueThen(); // keep listening with a fresh recognizer
+    };
+    mark("start");
+    try {
+      rec.start();
+    } catch {
+      mark("start failed");
+      setTimeout(cueThen, 300);
+    }
+  };
+
+  const cueThen = () => {
+    if (stopped) return;
+    if (!synth) return void setTimeout(startSeg, 100);
+    let begun = false;
+    const go = () => {
+      if (begun) return;
+      begun = true;
+      setTimeout(startSeg, 300);
+    };
+    try { synth.cancel(); } catch { /* nothing */ }
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    u.onend = go;
+    u.onerror = go;
+    synth.speak(u);
+    setTimeout(go, 1200);
+  };
+
+  // Let a recognizer from the previous recording end by itself first (max 2.5 s).
+  const t0 = Date.now();
+  const begin = () => {
+    if (stopped) return;
+    if (onceAlive && Date.now() - t0 < 2500) return void setTimeout(begin, 100);
+    if (onceAlive) {
+      mark("old abort");
+      try { onceAlive.abort(); } catch { /* ended */ }
+      onceAlive = null;
+    }
+    cueThen();
+  };
+  begin();
+
+  const recorder: Recorder = {
+    stop: () =>
+      new Promise<string>((resolve) => {
+        const done = () => {
+          endWaiter = null;
+          if (active === recorder) active = null;
+          resolve([finalText, seg].join(" ").trim());
+        };
+        if (stopped) return done();
+        stopped = true;
+        // Don't cut the recognizer: wait for it to end by itself (the last words arrive then).
+        if (!current || onceAlive !== current) return done();
+        endWaiter = done;
+        setTimeout(() => endWaiter && done(), 2500);
+      }),
+    abort: () => {
+      stopped = true;
+      endWaiter = null;
+      if (active === recorder) active = null;
+    },
+  };
+  active = recorder;
+  return recorder;
 }
