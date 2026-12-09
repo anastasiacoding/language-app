@@ -238,7 +238,7 @@ export default function Review() {
         </div>
       ) : (
         <div className="micdock">
-          {listening && <Wave />}
+          {listening && <Wave signal={heard} />}
           {quiet && (
             <p className="small center" style={{ color: "var(--scarlet)", margin: 0 }}>
               Nothing is coming through. Tap the button to stop, then try again, type or skip.

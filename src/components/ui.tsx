@@ -115,9 +115,17 @@ export function Spinner() {
   return <div className="spinner" role="status" aria-label="Loading" />;
 }
 
-export function Wave() {
+/** Listening bars. They move only while words are actually arriving (signal changes), so a deaf microphone shows flat bars. */
+export function Wave({ signal }: { signal?: string }) {
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    if (!signal) return setLive(false);
+    setLive(true);
+    const t = setTimeout(() => setLive(false), 900);
+    return () => clearTimeout(t);
+  }, [signal]);
   return (
-    <div className="wave" aria-hidden="true">
+    <div className={"wave" + (live ? "" : " idle")} aria-hidden="true">
       {[0, 1, 2, 3, 4, 5, 6].map((i) => (
         <i key={i} style={{ animationDelay: `${i * 0.12}s` }} />
       ))}
