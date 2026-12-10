@@ -41,6 +41,7 @@ export const silentMessage = () =>
     ? "The microphone opened but no words came through. Tap the microphone and try once more. If it keeps happening, swipe French Lion away in the app switcher and open it again."
     : "The microphone opened but no words came through. Tap the microphone and try once more. Tip: so Safari stops asking for the microphone every time, open Settings › Apps › Safari › Microphone and choose Allow.";
 let lastEnd = 0;
+let cueAt = 0;
 /** A recording already ran since this page loaded (on iPhone the next one is often deaf). */
 let micUsed = false;
 export const micUsedOnPage = () => micUsed;
@@ -70,8 +71,11 @@ const waitIdle = (ms: number) =>
 export function startRecognition(lang: string, onUpdate: Handlers["onUpdate"], onError?: Handlers["onError"], onAutoEnd?: Handlers["onAutoEnd"]): Recorder {
   // iPhone needs a moment to release the microphone after the previous recognizer
   const hadPrevious = !!active || Date.now() - lastEnd < 400;
-  trace = [];
-  traceStart = Date.now();
+  // Keep the countdown's marks (cue, cue end) in the log when the recording follows it.
+  if (Date.now() - cueAt > 8000) {
+    trace = [];
+    traceStart = Date.now();
+  }
   mark(`${lang}${standalone() ? " app" : " browser"}`);
   active?.abort();
   const w = window as any;
@@ -442,6 +446,10 @@ export function speakCue(text: string, lang: string): Promise<void> {
     const synth = (window as any).speechSynthesis as SpeechSynthesis | undefined;
     if (!synth) return resolve();
     let done = false;
+    cueAt = Date.now();
+    trace = [];
+    traceStart = cueAt;
+    mark(`countdown${(synth as any).speaking ? " (busy)" : ""}`);
     const finish = () => {
       if (done) return;
       done = true;
