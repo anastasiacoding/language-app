@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase, latestConsents, setConsent, saveWords, type TextRow } from "../lib/supabase";
-import { startWhisperRecording, whisperReady, loadWhisper, whisperTrace } from "../lib/whisper";
+import { startWhisperRecording, whisperReady, loadWhisper, whisperTrace, releaseMic, micStuck } from "../lib/whisper";
 import { speechTrace, silentInput, silentMessage, speechSupported, startRecognition, isIOS, speakCue, type Recorder } from "../lib/speech";
 import { scoreReading, scoreRetelling, scoreTranslation, splitPassages, tokenize, retellKeywords, type RetellResult } from "../lib/score";
 import { checkGrammar } from "../lib/books";
@@ -191,6 +191,7 @@ export default function Session() {
     })();
     return () => {
       recRef.current?.stop();
+      releaseMic();
     };
   }, [id]);
 
@@ -228,7 +229,10 @@ export default function Session() {
   const [soundTick, setSoundTick] = useState(0);
   const lastTick = useRef(0);
   const fresh = (patch: Partial<FreshState>): boolean => {
-    if (!isIOS() || !text || (useWhisper && patch.step === undefined)) return false;
+    if (!isIOS() || !text) return false;
+    // Whisper keeps one microphone open across translation and retelling: reloading would make iPhone hand back a dead one
+    if (useWhisper && (patch.step === undefined || patch.step === "retell") && !micStuck()) return false;
+    releaseMic();
     recRef.current?.abort();
     recRef.current = null;
     const st: FreshState = {
@@ -277,7 +281,10 @@ export default function Session() {
     if (!said.trim()) {
       const t = speechTrace();
       track("mic_empty", "session", t);
-      if (useWhisper) return setErr(`We didn’t catch any words. Tap the microphone and speak a little louder, or type your answer. (Mic log: ${whisperTrace()})`);
+      if (useWhisper) {
+        if (micStuck()) return setErr(`iPhone stopped giving sound to the microphone. Tap the microphone: the page reloads and it starts again. (Mic log: ${whisperTrace()})`);
+        return setErr(`We didn’t catch any words. Tap the microphone and speak a little louder, or type your answer. (Mic log: ${whisperTrace()})`);
+      }
       if (silentInput()) return setErr(`${silentMessage()} (Mic log: ${speechTrace()})`);
       setErr(`We didn’t hear anything. Tap the microphone and speak a little closer to the phone. (Mic log: ${t})`);
       return;
@@ -355,6 +362,8 @@ export default function Session() {
       return;
     }
     if (useWhisper) {
+      // the microphone stayed dead: a fresh page is the only thing that revives it on iPhone
+      if (micStuck() && fresh({ step })) return;
       if (whisperReady()) return startRec(lang, onDone, autoDone);
       // first time on this phone: offer to download the speech model
       const go = () => {
