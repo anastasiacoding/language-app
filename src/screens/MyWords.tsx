@@ -66,7 +66,7 @@ export default function MyWords() {
             )}
           </div>
           {confirmAll && (
-            <div className="card flat" style={{ gap: 10 }} role="alertdialog" aria-label="Delete all words">
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }} role="alertdialog" aria-label="Delete all words">
               <span className="small">
                 Delete {filter === "all" ? "all" : `all ${filter === "pronunciation" ? "sound" : "meaning"}`} {list.length} words from your list? This can’t be undone.
               </span>

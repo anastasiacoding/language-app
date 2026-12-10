@@ -45,7 +45,6 @@ function MicDock({ recording, onToggle, hint, onRestart, warning, signal, count 
   if (count != null)
     return (
       <div className="micdock">
-        <p className="turn" aria-live="polite">Get ready… {count}</p>
         <button className="mic" disabled aria-label="Starting">
           <span style={{ fontSize: 34, fontWeight: 700, color: "#FFF3E6" }}>{count}</span>
         </button>
@@ -54,7 +53,6 @@ function MicDock({ recording, onToggle, hint, onRestart, warning, signal, count 
     );
   return (
     <div className="micdock">
-      {recording && isIOS() && <p className="turn go" aria-live="polite">🎙 Speak now</p>}
       {recording && warning}
       {recording && <Wave signal={signal} />}
       {recording && onRestart && (
@@ -241,7 +239,7 @@ export default function Session() {
     if (!said.trim()) {
       const t = speechTrace();
       track("mic_empty", "session", t);
-      if (silentInput()) return setErr(silentMessage());
+      if (silentInput()) return setErr(`${silentMessage()} (Mic log: ${speechTrace()})`);
       setErr(`We didn’t hear anything. Tap the microphone and speak a little closer to the phone. (Mic log: ${t})`);
       return;
     }
