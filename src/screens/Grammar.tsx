@@ -44,6 +44,17 @@ export default function Grammar() {
         value={tab}
         onChange={pickTab}
       />
+      {!query && tab !== "fav" && (
+        <div className="card flat">
+          <div className="list-row" onClick={() => nav("/false-friends")} role="button">
+            <div className="grow">
+              <div className="t">False friends</div>
+              <div className="s">Actuellement, librairie, rester… words that look like English but aren’t</div>
+            </div>
+            <Icon name="chev" size={18} color="#6B5850" />
+          </div>
+        </div>
+      )}
       {list.length === 0 && <p className="empty small">{tab === "fav" ? "Tap the star on a rule to keep it here." : "No rules match."}</p>}
       {levels.map((l) => (
         <div className="stack" key={l.id}>

@@ -7,6 +7,7 @@ import { RULES, LEVELS, CATEGORY_ORDER, type Rule, type Level } from "../src/dat
 import { SEO } from "../src/data/seo.ts";
 import { FAQ } from "../src/data/faq.ts";
 import { CLASSICS, classicExample, type Classic } from "../src/data/classics.ts";
+import { FALSE_FRIENDS } from "../src/data/falseFriends.ts";
 import { readFileSync } from "node:fs";
 
 const SITE = "https://frenchlion.app";
@@ -19,7 +20,7 @@ const summary = (d: string) => d.replace(/\s*(Rule, |Clear rule, |Table, |Full t
 const clip = (s: string, n: number) => (s.length <= n ? s : s.slice(0, s.lastIndexOf(" ", n - 1)) + "…");
 const levelName = (l: Level) => LEVELS.find((x) => x.id === l)!.name;
 
-const MENU: [string, string][] = [["/grammar/", "Grammar A1–B2"], ["/read/", "Classics"], ["/read-french-aloud/", "Read aloud"], ["/free-french-books/", "Free books"], ["/french-homework-help/", "Homework help"], ["/", "Open the app"]];
+const MENU: [string, string][] = [["/grammar/", "Grammar A1–B2"], ["/read/", "Classics"], ["/read-french-aloud/", "Read aloud"], ["/free-french-books/", "Free books"], ["/french-homework-help/", "Homework help"], ["/french-false-friends/", "False friends"], ["/", "Open the app"]];
 
 const CSS = `
 :root{--scarlet:#a4161a;--soft:#f6e3e1;--brass:#c39a4e;--bg:#f8f5f2;--card:#fff;--line:#e8e2dc;--text:#2b1d18;--muted:#6b5850;--on:#fff3e6}
@@ -32,7 +33,7 @@ nav.crumbs{font-size:14px;color:var(--muted);margin-bottom:6px}nav.crumbs a{colo
 h1{font-size:30px;line-height:1.2;margin:4px 0 8px}h2{font-size:20px;margin:28px 0 10px}
 .tag{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--soft);color:var(--scarlet);margin-right:6px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px;margin:12px 0}
-table{width:100%;border-collapse:collapse}td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}
+table{width:100%;border-collapse:collapse}.ff th{text-align:left;font-size:13px;color:var(--muted);padding:6px;border-bottom:1px solid var(--line)}.ff td:first-child{white-space:nowrap}td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}
 td:first-child{color:var(--muted);width:42%}tr.hl td:last-child{color:var(--scarlet);font-weight:600}
 .ex{margin:0 0 12px}.ex:last-child{margin:0}.ex .fr{font-weight:600}.ex .en{color:var(--muted)}
 .cta{display:block;text-align:center;background:var(--scarlet);color:var(--on);text-decoration:none;font-weight:700;padding:15px 18px;border-radius:16px;margin:28px 0 8px}
@@ -375,6 +376,37 @@ ${SIGNUP}`;
   });
 }
 
+function falseFriendsPage() {
+  const path = "/french-false-friends/";
+  const n = FALSE_FRIENDS.length;
+  const title = `French false friends: ${n} words that don’t mean what you think`;
+  const description = `Actuellement means currently, not actually. ${n} French–English false friends with the real meaning, the word you meant and an example. Free quiz.`;
+  const faq: [string, string][] = [
+    ["What are false friends in French?", "Faux amis are French words that look like English words but mean something else. Actuellement looks like actually but means currently; une librairie looks like library but is a bookshop."],
+    ["What is the most common French false friend?", "Probably actuellement (currently, not actually) and assister à (to attend, not to assist). Both come up all the time in conversation and in exams like the DELF and TEF."],
+    ["How do you say “actually” in French?", "En fait, or en réalité: « En fait, je ne suis pas d’accord. » Actuellement means at the moment."],
+    ["How do I stop mixing them up?", "Learn each one with a short sentence, not as a single word, and test yourself until you pick the real meaning without thinking. The free quiz in French Lion does exactly that."],
+  ];
+  const body = `
+<nav class="crumbs"><a href="/">French Lion</a> › False friends</nav>
+<h1>French false friends: ${n} words that don’t mean what you think</h1>
+<p class="lead"><b>In short:</b> faux amis look like English words but mean something else. <i>Actuellement</i> means currently, not actually. <i>Une librairie</i> is a bookshop, not a library. <i>Rester</i> means to stay, not to rest.</p>
+<p>Below, each word has its real meaning, the English word it is often confused with and how to say that word in French, with a short example.</p>
+<div class="card"><table class="ff"><thead><tr><th>French</th><th>Really means</th><th>Not</th></tr></thead><tbody>${FALSE_FRIENDS.map((f) => `<tr><td><b>${esc(f.fr)}</b></td><td>${esc(f.means)}<br /><span class="small">${esc(f.ex)} <i>${esc(f.exEn)}</i></span></td><td>${esc(f.not)}<br /><span class="small">= ${esc(f.notFr)}</span></td></tr>`).join("")}</tbody></table></div>
+<h2>Practice them</h2>
+<p>Reading the list helps, recognising the words without thinking takes practice. In the French Lion app, a quick quiz shows you a word and three meanings: the real one, the English trap and one more. Endless and free.</p>
+<section class="faq"><h2 class="xlabel">Common questions</h2>${faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>
+${SIGNUP}`;
+  return page({
+    path, title, description, body,
+    jsonld: [
+      { "@context": "https://schema.org", "@type": "LearningResource", name: "French false friends", url: SITE + path, description, inLanguage: ["fr", "en"], learningResourceType: "Vocabulary list", educationalLevel: "A2–B2", isAccessibleForFree: true, image: SITE + "/og-image.png" },
+      { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "French Lion", item: SITE + "/" }, { "@type": "ListItem", position: 2, name: "False friends", item: SITE + path }] },
+      { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
+    ],
+  });
+}
+
 // Same order as in the app: by level, then category.
 const ordered = LEVELS.flatMap((lv) => RULES.filter((r) => r.level === lv.id).sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)));
 
@@ -392,7 +424,7 @@ for (const c of CLASSICS) {
   writeFileSync(join(OUT, "read", c.slug, "index.html"), classicPage(c));
 }
 
-for (const [dir, html] of [["read-french-aloud", readAloudPage()], ["free-french-books", freeBooksPage()], ["french-homework-help", homeworkPage()]]) {
+for (const [dir, html] of [["read-french-aloud", readAloudPage()], ["free-french-books", freeBooksPage()], ["french-homework-help", homeworkPage()], ["french-false-friends", falseFriendsPage()]]) {
   mkdirSync(join(OUT, dir), { recursive: true });
   writeFileSync(join(OUT, dir, "index.html"), html);
 }
@@ -402,6 +434,7 @@ const urls = [
   { loc: "/read-french-aloud/", freq: "monthly", pri: "0.9" },
   { loc: "/french-homework-help/", freq: "monthly", pri: "0.9" },
   { loc: "/free-french-books/", freq: "monthly", pri: "0.9" },
+  { loc: "/french-false-friends/", freq: "monthly", pri: "0.9" },
   { loc: "/read/", freq: "monthly", pri: "0.9" },
   ...CLASSICS.map((c) => ({ loc: `/read/${c.slug}/`, freq: "monthly", pri: "0.8" })),
   { loc: "/grammar/", freq: "monthly", pri: "0.9" },
@@ -411,7 +444,7 @@ const urls = [
 const llms = readFileSync(join(OUT, "llms.txt"), "utf8").trimEnd();
 writeFileSync(
   join(OUT, "llms.txt"),
-  `${llms}\n\n## Common questions\n${Object.entries(FAQ).flatMap(([id, qs]) => qs.map(([q, a]) => `- ${q} ${a} (${SITE}/grammar/${id}/)`)).join("\n")}\n\n## Classic French texts with English translation and grammar notes\n${CLASSICS.map((c) => `- [${c.title}, ${c.author} (${c.year})](${SITE}/read/${c.slug}/): ${c.intro}`).join("\n")}\n\n## Grammar rules (one-line answers)\n${ordered.map((r) => `- [${SEO[r.id]?.title ?? r.title}](${SITE}/grammar/${r.id}/): ${summary(SEO[r.id]?.desc ?? r.explain[0])}`).join("\n")}\n`,
+  `${llms}\n\n## Common questions\n${Object.entries(FAQ).flatMap(([id, qs]) => qs.map(([q, a]) => `- ${q} ${a} (${SITE}/grammar/${id}/)`)).join("\n")}\n\n## Classic French texts with English translation and grammar notes\n${CLASSICS.map((c) => `- [${c.title}, ${c.author} (${c.year})](${SITE}/read/${c.slug}/): ${c.intro}`).join("\n")}\n\n## French false friends (${SITE}/french-false-friends/)\n${FALSE_FRIENDS.map((f) => `- ${f.fr}: ${f.means}, not ${f.not} (${f.notFr})`).join("\n")}\n\n## Grammar rules (one-line answers)\n${ordered.map((r) => `- [${SEO[r.id]?.title ?? r.title}](${SITE}/grammar/${r.id}/): ${summary(SEO[r.id]?.desc ?? r.explain[0])}`).join("\n")}\n`,
 );
 
 writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
