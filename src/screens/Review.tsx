@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase, type WordRow } from "../lib/supabase";
-import { speechSupported, startRecognition, speechTrace, silentInput, silentMessage, isIOS, listenOnce, micUsedOnPage, type Recorder, type OnceRecorder } from "../lib/speech";
+import { listen, micSupported, needsFreshPage, micLog, isIPhone, say, type Listening } from "../lib/mic";
 import { similar, tokenize } from "../lib/score";
 import { spellNumbers } from "../lib/numbers";
 
@@ -28,7 +28,7 @@ async function soundsSame(word: string, said: string): Promise<boolean> {
 
 type Step = "say" | "mean";
 const FRESH_KEY = "fl-fresh-review";
-function takeFresh(): { queue: WordRow[]; i: number; step: Step; said: number; meant: number } | null {
+function takeFresh(): { queue: WordRow[]; i: number; step: Step; said: number; meant: number; tap?: boolean } | null {
   try {
     const raw = sessionStorage.getItem(FRESH_KEY);
     sessionStorage.removeItem(FRESH_KEY);
@@ -55,15 +55,16 @@ export default function Review() {
   const [heard, setHeard] = useState("");
   const [micErr, setMicErr] = useState("");
   const [outcome, setOutcome] = useState<Outcome>(null);
-  const [typing, setTyping] = useState(!speechSupported());
+  const [typing, setTyping] = useState(!micSupported());
+  const [ready, setReady] = useState(false); // iPhone: page reloaded for the microphone, tap again
   const [typed, setTyped] = useState("");
   const [quiet, setQuiet] = useState(false);
   const [trace, setTrace] = useState(""); // listening for a while and nothing heard
   const [said, setSaid] = useState(0); // pronunciation right
   const [meant, setMeant] = useState(0); // meaning right
-  const rec = useRef<Recorder | null>(null);
-  const once = useRef<OnceRecorder | null>(null); // iPhone: one recognizer per answer, never cut
+  const rec = useRef<Listening | null>(null);
   const [phase, setPhase] = useState<"cue" | "listening">("listening");
+  const lastChange = useRef(0);
   const startedAt = useRef(0);
 
   useEffect(() => {
@@ -74,21 +75,27 @@ export default function Review() {
       setStep(saved.step);
       setSaid(saved.said);
       setMeant(saved.meant);
+      if (saved.tap) setReady(true);
     } else
       supabase.from("words").select("*").eq("learned", false).order("correct_streak").limit(15).then(({ data }) => setQueue((data ?? []).sort(() => Math.random() - 0.5)));
     return () => {
-      rec.current?.abort();
-      once.current?.cancel();
+      rec.current?.cancel();
+      window.speechSynthesis?.cancel();
     };
   }, []);
 
   // Tell right away when the microphone runs but nothing comes through.
   useEffect(() => {
     if (!listening) return setQuiet(false);
-    const t = setInterval(() => setQuiet(!heardRef.current && Date.now() - startedAt.current > 9000), 500);
+    const t = setInterval(() => {
+      setQuiet(phase === "listening" && !heardRef.current && Date.now() - startedAt.current > 9000);
+      // a word is short: once something was heard, stop after a 1.5 s pause
+      if (rec.current && heardRef.current && Date.now() - lastChange.current > 1500) void finishRef.current();
+    }, 300);
     return () => clearInterval(t);
-  }, [listening]);
+  }, [listening, phase]);
   const heardRef = useRef("");
+  const finishRef = useRef<(ended?: string) => Promise<void>>(async () => undefined);
 
   const meaning = useMeaning(queue?.[i]?.word, queue?.[i]?.translation ?? "");
 
@@ -96,24 +103,22 @@ export default function Review() {
   const w = queue[i];
 
   /** iPhone: every recording starts on a freshly loaded page, where the microphone works like the first time. */
-  const fresh = (next: { i: number; step: Step }): boolean => {
-    if (!isIOS() || !micUsedOnPage() || !queue) return false;
+  const fresh = (next: { i: number; step: Step; tap?: boolean }): boolean => {
+    if (!needsFreshPage() || !queue) return false;
     try {
       sessionStorage.setItem(FRESH_KEY, JSON.stringify({ queue, ...next, said, meant, at: Date.now() }));
     } catch {
       return false;
     }
-    rec.current?.abort();
+    rec.current?.cancel();
     location.reload();
     return true;
   };
 
   const stopMic = () => {
-    rec.current?.abort();
+    rec.current?.cancel();
     rec.current = null;
-    const o = once.current;
-    once.current = null;
-    o?.cancel();
+    window.speechSynthesis?.cancel();
     setListening(false);
   };
 
@@ -149,24 +154,18 @@ export default function Review() {
     setOutcome({ ok });
   };
 
-  const finish = async () => {
-    setListening(false);
+  const finish = async (ended?: string) => {
     const r = rec.current;
+    if (!r && ended === undefined) return;
     rec.current = null;
-    const o = once.current;
-    once.current = null;
-    let answer: string;
-    if (o) {
-      o.finish();
-      answer = ((await o.done) || heardRef.current).trim();
-    } else answer = ((await r?.stop()) ?? heardRef.current).trim();
+    setListening(false);
+    const answer = (ended ?? (r ? await r.stop() : "") ?? heardRef.current).trim() || heardRef.current.trim();
     setHeard(answer);
     if (!answer) {
-      track("mic_empty", "review/" + step, speechTrace());
-      setTrace(speechTrace());
+      track("mic_empty", "review/" + step, micLog());
+      setTrace(micLog());
       // Don't block the word on a deaf microphone: the meaning can always be typed.
       if (step === "mean") setTyping(true);
-      if (silentInput()) return setMicErr(silentMessage());
       setMicErr(
         step === "say" && w && w.word.length <= 4
           ? `We didn’t hear anything. Short words are hard for speech recognition: say it twice, a little slower (“${w.word}… ${w.word}”), or skip.`
@@ -176,47 +175,34 @@ export default function Review() {
     }
     check(answer);
   };
+  finishRef.current = finish;
 
-  const mic = () => {
-    if (rec.current || once.current) return void finish();
-    if (fresh({ i, step })) return;
+  /** Hear the word, then your turn: the recording stops by itself after a short pause, or tap. */
+  const mic = async () => {
+    if (rec.current) return void finish();
+    if (listening) return; // the word is being spoken
+    // iPhone, microphone already used on this page: reload (progress kept), then tap again
+    if (fresh({ i, step, tap: true })) return;
+    setReady(false);
     resetStep();
-    startedAt.current = Date.now();
     setListening(true);
-    if (isIOS() && w) {
-      // iPhone: hear the word, then answer; the recording ends by itself after a pause.
-      setPhase("cue");
-      const o = listenOnce(
-        step === "say" ? "fr-FR" : "en-US",
-        { text: w.word, lang: "fr-FR" },
-        (t) => {
-          heardRef.current = t;
-          setHeard(t);
-        },
-        (p) => {
-          setPhase(p);
-          if (p === "listening") startedAt.current = Date.now();
-        },
-      );
-      once.current = o;
-      o.done.then(() => {
-        if (once.current === o) void finish();
-      });
-      return;
-    }
-    rec.current = startRecognition(
+    setPhase("cue");
+    await say(w.word);
+    setPhase("listening");
+    startedAt.current = lastChange.current = Date.now();
+    rec.current = listen(
       step === "say" ? "fr-FR" : "en-US",
-      (f, it) => {
-        const all = (f + " " + it).trim();
-        heardRef.current = all;
-        setHeard(all);
+      (t) => {
+        if (t !== heardRef.current) lastChange.current = Date.now();
+        heardRef.current = t;
+        setHeard(t);
       },
+      (t) => void finish(t),
       (msg) => {
         setMicErr(msg + " You can also type your answer or skip.");
         setListening(false);
         rec.current = null;
       },
-      () => void finish(),
     );
   };
 
@@ -230,7 +216,7 @@ export default function Review() {
     }
     if (i + 1 < queue.length && fresh({ i: i + 1, step: steps[0] })) return;
     setStep(steps[0]);
-    setTyping(!speechSupported());
+    setTyping(!micSupported());
     setI(i + 1);
   };
 
@@ -313,18 +299,18 @@ export default function Review() {
           />
           <button className="btn primary" disabled={!typed.trim()} onClick={() => check(typed)}>Check</button>
           <div className="row" style={{ gap: 8, justifyContent: "center" }}>
-            {speechSupported() && <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={() => { setTyping(false); setMicErr(""); }}><Icon name="mic" size={16} /> Use voice</button>}
+            {micSupported() && <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={() => { setTyping(false); setMicErr(""); }}><Icon name="mic" size={16} /> Use voice</button>}
             <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={skip}>{step === "mean" ? "Show the meaning" : "Skip"}</button>
           </div>
         </div>
       ) : (
         <div className="micdock">
-          {listening && once.current && (
+          {listening && (
             <p className={"turn" + (phase === "cue" ? "" : " go")} aria-live="polite">
               {phase === "cue" ? "🔈 Listen…" : "🎙 Your turn: speak now"}
             </p>
           )}
-          {listening && <Wave signal={heard} />}
+          {listening && phase === "listening" && <Wave signal={heard} />}
           {quiet && (
             <p className="small center" style={{ color: "var(--scarlet)", margin: 0 }}>
               Nothing is coming through. Tap the button to stop, then try again, type or skip.
@@ -333,8 +319,8 @@ export default function Review() {
           <button className={"mic" + (listening ? " rec" : "")} onClick={mic} aria-label={listening ? "Stop" : "Speak"}>
             {listening ? <span style={{ width: 26, height: 26, borderRadius: 6, background: "#FFF3E6" }} /> : <Icon name="mic" size={34} color="#FFF3E6" />}
           </button>
-          <span className="small muted">{!listening ? prompt : once.current ? (phase === "cue" ? "The word first, then you" : "Stops by itself after a pause") : "Listening… tap to finish"}</span>
-          {!listening && isIOS() && <span className="xs muted">🔈 Turn the sound on to hear the word before you speak.</span>}
+          <span className="small muted">{!listening ? (ready ? "Microphone ready: tap, listen, then speak" : prompt) : phase === "cue" ? "The word first, then you" : "Stops by itself after a pause, or tap"}</span>
+          {!listening && isIPhone() && <span className="xs muted">🔈 Turn the sound on to hear the word before you speak.</span>}
           <div className="row" style={{ gap: 8, justifyContent: "center" }}>
             <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={() => { stopMic(); setTyping(true); setMicErr(""); }}><Icon name="pen" size={16} /> Type instead</button>
             <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={skip}>{step === "mean" ? "Show the meaning" : "Skip"}</button>

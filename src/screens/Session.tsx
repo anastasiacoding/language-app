@@ -1,8 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase, latestConsents, setConsent, saveWords, type TextRow } from "../lib/supabase";
-import { startWhisperRecording, whisperReady, loadWhisper, whisperTrace, releaseMic, micStuck } from "../lib/whisper";
-import { speechTrace, silentInput, silentMessage, speechSupported, startRecognition, isIOS, speakCue, type Recorder } from "../lib/speech";
+import { listen, micSupported, needsFreshPage, micLog, type Listening } from "../lib/mic";
 import { scoreReading, scoreRetelling, scoreTranslation, splitPassages, tokenize, retellKeywords, type RetellResult } from "../lib/score";
 import { checkGrammar } from "../lib/books";
 import { translateFrEn, translateLong } from "../lib/translate";
@@ -42,16 +41,7 @@ export function MicWarning({ stall, tries, onResume, onType }: { stall: Stall; t
   );
 }
 
-function MicDock({ recording, onToggle, hint, onRestart, warning, signal, count }: { recording: boolean; onToggle: () => void; hint: string; onRestart?: () => void; warning?: ReactNode; signal?: string; count?: number | null }) {
-  if (count != null)
-    return (
-      <div className="micdock">
-        <button className="mic" disabled aria-label="Starting">
-          <span style={{ fontSize: 34, fontWeight: 700, color: "#FFF3E6" }}>{count}</span>
-        </button>
-        <span className="small muted center">Start speaking when the microphone turns red</span>
-      </div>
-    );
+function MicDock({ recording, onToggle, hint, onRestart, warning, signal }: { recording: boolean; onToggle: () => void; hint: string; onRestart?: () => void; warning?: ReactNode; signal?: string }) {
   return (
     <div className="micdock">
       {recording && warning}
@@ -69,36 +59,6 @@ function MicDock({ recording, onToggle, hint, onRestart, warning, signal, count 
   );
 }
 
-/** First time on iPhone: download the on-device speech model (Whisper), with progress. */
-function VoiceModel({ ask, onCancel }: { ask: null | { pct: number | null; go: () => void; err?: string }; onCancel: () => void }) {
-  if (!ask) return null;
-  const loading = ask.pct !== null;
-  return (
-    <div className="card" style={{ gap: 10 }} role="dialog" aria-label="Turn on voice for iPhone">
-      <b>Turn on voice for iPhone</b>
-      <p className="small">
-        On iPhone, French Lion understands your voice with a free speech model that runs on your phone. It’s downloaded once (about 60 MB, best on Wi-Fi) and your voice never leaves the phone.
-      </p>
-      {loading ? (
-        <>
-          <div style={{ height: 8, borderRadius: 4, background: "var(--line)", overflow: "hidden" }}>
-            <div style={{ width: `${ask.pct}%`, height: "100%", background: "var(--scarlet)", transition: "width .3s" }} />
-          </div>
-          <span className="xs muted">Downloading… {ask.pct}%</span>
-        </>
-      ) : (
-        <>
-          {ask.err && <p className="err">{ask.err}</p>}
-          <div className="row" style={{ gap: 10 }}>
-            <button className="btn primary sm" onClick={ask.go}>Download (60 MB)</button>
-            <button className="btn sm" onClick={onCancel}>Not now</button>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
 type FreshState = {
   step: Step;
   passage_index: number;
@@ -109,6 +69,7 @@ type FreshState = {
   startedAt: number;
   kept: string;
   at: number;
+  tap?: boolean; // reloaded because the microphone was tapped: it's ready now
 };
 function takeFresh(id?: string): FreshState | null {
   try {
@@ -133,7 +94,8 @@ export default function Session() {
   const [err, setErr] = useState("");
   const [typed, setTyped] = useState("");
   const [typing, setTyping] = useState(false);
-  const recRef = useRef<Recorder | null>(null);
+  const [ready, setReady] = useState(false); // iPhone: page reloaded for the microphone, tap again
+  const recRef = useRef<Listening | null>(null);
   const startedAt = useRef(Date.now());
   const recStart = useRef(0);
   const [elapsed, setElapsed] = useState(0);
@@ -165,7 +127,7 @@ export default function Session() {
   const [busy, setBusy] = useState(false);
   const [practiceWords, setPracticeWords] = useState<{ word: string; translation: string; reason: "pronunciation" | "meaning" }[]>([]);
 
-  const supported = speechSupported();
+  const supported = micSupported();
 
   useEffect(() => {
     (async () => {
@@ -179,6 +141,7 @@ export default function Session() {
         if (saved.retell) setRetell(saved.retell);
         setUnknown(new Set(saved.unknown));
         startedAt.current = saved.startedAt;
+        if (saved.tap) setReady(true);
         if (saved.kept) {
           kept.current = saved.kept;
           setHeard(saved.kept);
@@ -190,8 +153,7 @@ export default function Session() {
       setVoiceOk(!!c.voice);
     })();
     return () => {
-      recRef.current?.stop();
-      releaseMic();
+      recRef.current?.cancel();
     };
   }, [id]);
 
@@ -215,25 +177,15 @@ export default function Session() {
   const chunkTokens = useMemo(() => chunks.map((c) => tokenize(c).length), [chunks]);
   const suggested = useMemo(() => retellKeywords(passage), [passage]);
 
+  const keepNext = useRef(false); // after a reload: carry on from the words kept before it
+
   /**
-   * iPhone (iOS 27): only the first recording after the page loads hears anything. So on iPhone every new
-   * recording step starts on a freshly loaded page: save where we are, reload, and pick up from there.
+   * iPhone: the next recording needs a freshly loaded page (see lib/mic.ts). Saves the progress,
+   * reloads, and returns true. Elsewhere, or if the microphone wasn't used on this page, returns false.
    */
-  const keepNext = useRef(false);
-  const micUsed = useRef(false);
-  const [count, setCount] = useState<number | null>(null);
-  // iPhone, translation and retelling: on-device Whisper instead of Safari's speech recognition
-  const useWhisper = isIOS() && (step === "translate" || step === "retell");
-  const [modelAsk, setModelAsk] = useState<null | { pct: number | null; go: () => void; err?: string }>(null);
-  const [transcribing, setTranscribing] = useState(false);
-  const [soundTick, setSoundTick] = useState(0);
-  const lastTick = useRef(0);
   const fresh = (patch: Partial<FreshState>): boolean => {
-    if (!isIOS() || !text) return false;
-    // Whisper keeps one microphone open across translation and retelling: reloading would make iPhone hand back a dead one
-    if (useWhisper && (patch.step === undefined || patch.step === "retell") && !micStuck()) return false;
-    releaseMic();
-    recRef.current?.abort();
+    if (!needsFreshPage() || !text) return false;
+    recRef.current?.cancel();
     recRef.current = null;
     const st: FreshState = {
       step,
@@ -267,26 +219,21 @@ export default function Session() {
   };
 
   const finishing = useRef(false);
-  const stopAndFinish = async (onDone: (said: string) => void) => {
+  const stopAndFinish = async (onDone: (said: string) => void, ended?: string) => {
     if (finishing.current) return;
     finishing.current = true;
     setRecording(false);
-    const said = [kept.current, (await recRef.current?.stop()) ?? ""].join(" ").trim();
-    setTranscribing(false);
+    const r = recRef.current;
     recRef.current = null;
+    const now = ended ?? (r ? await r.stop() : "");
+    const said = [kept.current, now].join(" ").replace(/\s+/g, " ").trim();
     setStall("");
     setInterim("");
     setHeard(said);
     finishing.current = false;
-    if (!said.trim()) {
-      const t = speechTrace();
-      track("mic_empty", "session", t);
-      if (useWhisper) {
-        if (micStuck()) return setErr(`iPhone stopped giving sound to the microphone. Tap the microphone: the page reloads and it starts again. (Mic log: ${whisperTrace()})`);
-        return setErr(`We didn’t catch any words. Tap the microphone and speak a little louder, or type your answer. (Mic log: ${whisperTrace()})`);
-      }
-      if (silentInput()) return setErr(`${silentMessage()} (Mic log: ${speechTrace()})`);
-      setErr(`We didn’t hear anything. Tap the microphone and speak a little closer to the phone. (Mic log: ${t})`);
+    if (!said) {
+      track("mic_empty", "session", micLog());
+      setErr(`We didn’t hear anything. Tap the microphone and try again, or type your answer. (Mic log: ${micLog()})`);
       return;
     }
     onDone(said);
@@ -304,104 +251,44 @@ export default function Session() {
     hadWords.current = false;
     setStall("");
     setRecording(true);
-    if (useWhisper) {
-      recRef.current = startWhisperRecording(
-        lang.startsWith("fr") ? "fr" : "en",
-        (level) => {
-          if (level < 0.08) return;
-          lastWords.current = Date.now();
-          hadWords.current = true;
-          if (Date.now() - lastTick.current > 150) {
-            lastTick.current = Date.now();
-            setSoundTick((n) => n + 1);
-          }
-        },
-        (msg) => {
-          setStall("");
-          setErr(msg);
-          setRecording(false);
-          setTranscribing(false);
-          recRef.current = null;
-          finishing.current = false;
-        },
-        () => setTranscribing(true),
-      );
-      return;
-    }
-    let lastSeen = "";
-    recRef.current = startRecognition(
+    let last = "";
+    recRef.current = listen(
       lang,
-      (f, i) => {
-        const all = [kept.current, f].join(" ").trim();
-        if (f + i !== lastSeen) {
-          lastSeen = f + i;
+      (t) => {
+        if (t !== last) {
+          last = t;
           lastWords.current = Date.now();
-          if ((f + i).trim()) hadWords.current = true;
+          if (t) hadWords.current = true;
         }
+        const all = [kept.current, t].join(" ").trim();
         setHeard(all);
-        setInterim(i);
-        if (autoDone && autoDone((all + " " + i).trim())) stopAndFinish(onDone);
+        if (autoDone && autoDone(all)) stopAndFinish(onDone);
       },
+      // the browser stopped by itself (long pause on iPhone): score what was heard
+      (t) => stopAndFinish(onDone, t),
       (msg) => {
         setStall("");
         setErr(msg);
         setRecording(false);
-        setInterim("");
         recRef.current = null;
         finishing.current = false;
       },
-      // the browser stopped by itself (long pause, iPhone limits): score what was heard
-      () => stopAndFinish(onDone),
     );
   };
 
   const toggle = (lang: string, onDone: (said: string) => void, autoDone?: (said: string) => boolean) => {
     if (busy) return;
-    if (recRef.current) {
-      stopAndFinish(onDone);
-      return;
-    }
-    if (useWhisper) {
-      // the microphone stayed dead: a fresh page is the only thing that revives it on iPhone
-      if (micStuck() && fresh({ step })) return;
-      if (whisperReady()) return startRec(lang, onDone, autoDone);
-      // first time on this phone: offer to download the speech model
-      const go = () => {
-        setModelAsk({ pct: 0, go });
-        loadWhisper((pct) => setModelAsk((m) => (m ? { ...m, pct } : m)))
-          .then(() => {
-            setModelAsk(null);
-            track("whisper_ready", "session");
-            startRec(lang, onDone, autoDone);
-          })
-          .catch(() => setModelAsk({ pct: null, go, err: "The download didn’t finish. Check your connection and try again." }));
-      };
-      setModelAsk({ pct: null, go });
-      return;
-    }
-    if (micUsed.current && fresh({ kept: keepNext.current ? kept.current : "" })) return;
-    micUsed.current = true;
-    if (isIOS()) {
-      // iPhone: count down out loud, then listen (the spoken cue wakes the microphone up for a new recording).
-      if (count !== null) return;
-      setCount(3);
-      const t1 = setTimeout(() => setCount(2), 700);
-      const t2 = setTimeout(() => setCount(1), 1400);
-      speakCue("three, two, one", "en-US").then(() => {
-        clearTimeout(t1);
-        clearTimeout(t2);
-        setCount(null);
-        startRec(lang, onDone, autoDone);
-      });
-      return;
-    }
+    if (recRef.current) return void stopAndFinish(onDone);
+    // iPhone, microphone already used on this page: reload (progress kept), then tap again
+    if (fresh({ kept: keepNext.current ? kept.current : "", tap: true })) return;
+    setReady(false);
     startRec(lang, onDone, autoDone);
   };
 
   /** Throws away what was said so far and listens again. */
   const restart = (lang: string, onDone: (said: string) => void, autoDone?: (said: string) => boolean) => {
     if (fresh({})) return;
-    recRef.current?.abort();
+    recRef.current?.cancel();
     recRef.current = null;
     finishing.current = false;
     startRec(lang, onDone, autoDone);
@@ -409,9 +296,9 @@ export default function Session() {
 
   /** Restarts the microphone after a warning, keeping what was heard so far. */
   const resume = (lang: string, onDone: (said: string) => void, autoDone?: (said: string) => boolean) => {
-    kept.current = [heard, interim].join(" ").trim();
+    kept.current = heard.trim();
     if (fresh({ kept: kept.current })) return;
-    recRef.current?.abort();
+    recRef.current?.cancel();
     recRef.current = null;
     finishing.current = false;
     setTries((n) => n + 1);
@@ -594,7 +481,7 @@ export default function Session() {
             </>
           )}
           {err && <p className="err">{err}</p>}
-          {!reading && supported && <MicDock count={count} recording={recording} signal={heard + " " + interim} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("fr-FR", finishReading, readToEnd)} />} onRestart={() => restart("fr-FR", finishReading, readToEnd)} onToggle={() => toggle("fr-FR", finishReading, readToEnd)} hint={recording ? `${timer} · stops by itself at the end, or tap` : "Tap and read the passage aloud"} />}
+          {!reading && supported && <MicDock recording={recording} signal={heard} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("fr-FR", finishReading, readToEnd)} />} onRestart={() => restart("fr-FR", finishReading, readToEnd)} onToggle={() => toggle("fr-FR", finishReading, readToEnd)} hint={recording ? `${timer} · stops by itself at the end, or tap` : ready ? "Microphone ready: tap and read aloud" : "Tap and read the passage aloud"} />}
         </>
       )}
 
@@ -636,9 +523,7 @@ export default function Session() {
             </>
           )}
           {err && <p className="err">{err}</p>}
-          {!translation && supported && !typing && <VoiceModel ask={modelAsk} onCancel={() => setModelAsk(null)} />}
-          {transcribing && <div className="row"><Spinner /><span className="small muted">Understanding your voice…</span></div>}
-          {!translation && !modelAsk && supported && !typing && <MicDock count={count} recording={recording} signal={useWhisper ? String(soundTick) : heard + " " + interim} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("en-US", finishTranslation)} onType={() => { recRef.current?.abort(); recRef.current = null; setRecording(false); setStall(""); setTyped([heard, interim].join(" ").trim()); setTyping(true); }} />} onRestart={() => restart("en-US", finishTranslation)} onToggle={() => toggle("en-US", finishTranslation)} hint={recording ? (useWhisper ? `${timer} · tap to finish, your words appear then` : `${timer} · tap to finish`) : "Say your translation in English"} />}
+          {!translation && supported && !typing && <MicDock recording={recording} signal={heard} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("en-US", finishTranslation)} onType={() => { recRef.current?.cancel(); recRef.current = null; setRecording(false); setStall(""); setTyped(heard.trim()); setTyping(true); }} />} onRestart={() => restart("en-US", finishTranslation)} onToggle={() => toggle("en-US", finishTranslation)} hint={recording ? `${timer} · tap to finish` : ready ? "Microphone ready: tap and speak" : "Say your translation in English"} />}
         </>
       )}
 
@@ -693,9 +578,7 @@ export default function Session() {
             </>
           )}
           {err && <p className="err">{err}</p>}
-          {!retell && supported && !typing && <VoiceModel ask={modelAsk} onCancel={() => setModelAsk(null)} />}
-          {transcribing && <div className="row"><Spinner /><span className="small muted">Understanding your voice…</span></div>}
-          {!retell && !modelAsk && supported && !typing && <MicDock count={count} recording={recording} signal={useWhisper ? String(soundTick) : heard + " " + interim} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("fr-FR", finishRetell)} onType={() => { recRef.current?.abort(); recRef.current = null; setRecording(false); setStall(""); setTyped([heard, interim].join(" ").trim()); setTyping(true); }} />} onRestart={() => restart("fr-FR", finishRetell)} onToggle={() => toggle("fr-FR", finishRetell)} hint={recording ? (useWhisper ? `${timer} · tap to finish, your words appear then` : `${timer} · tap to finish`) : "Retell it in French"} />}
+          {!retell && supported && !typing && <MicDock recording={recording} signal={heard} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("fr-FR", finishRetell)} onType={() => { recRef.current?.cancel(); recRef.current = null; setRecording(false); setStall(""); setTyped(heard.trim()); setTyping(true); }} />} onRestart={() => restart("fr-FR", finishRetell)} onToggle={() => toggle("fr-FR", finishRetell)} hint={recording ? `${timer} · tap to finish` : ready ? "Microphone ready: tap and speak" : "Retell it in French"} />}
         </>
       )}
 
