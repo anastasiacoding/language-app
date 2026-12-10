@@ -23,6 +23,16 @@ let t0 = 0;
 const mark = (m: string) => log.length < 20 && log.push(`${m} ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 export const micLog = () => log.join(" · ");
 
+/**
+ * The phone's own variant of a language: iPhone dictation may only have English (UK) installed, and then
+ * asking for en-US opens the microphone but never returns words. So use the variant the person has set up.
+ */
+function variant(lang: string): string {
+  const base = lang.slice(0, 2).toLowerCase();
+  const own = (navigator.languages ?? []).find((l) => l.toLowerCase().startsWith(base + "-"));
+  return own ?? lang;
+}
+
 export interface Listening {
   /** Stops and resolves with everything heard. */
   stop: () => Promise<string>;
@@ -51,13 +61,13 @@ export function listen(lang: string, onText: (text: string) => void, onEnd: (tex
   const begin = () => {
     const R = Rec();
     rec = new R();
-    rec.lang = lang;
+    rec.lang = variant(lang);
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
     current = "";
     finals = "";
-    rec.onstart = () => mark("start");
+    rec.onstart = () => mark("start " + rec.lang);
     rec.onaudiostart = () => mark("audio");
     rec.onspeechstart = () => mark("speech");
     rec.onresult = (e: any) => {
