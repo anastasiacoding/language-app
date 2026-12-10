@@ -33,7 +33,7 @@ nav.crumbs{font-size:14px;color:var(--muted);margin-bottom:6px}nav.crumbs a{colo
 h1{font-size:30px;line-height:1.2;margin:4px 0 8px}h2{font-size:20px;margin:28px 0 10px}
 .tag{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--soft);color:var(--scarlet);margin-right:6px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px;margin:12px 0}
-table{width:100%;border-collapse:collapse}.ff th{text-align:left;font-size:13px;color:var(--muted);padding:6px;border-bottom:1px solid var(--line)}.ff td:first-child{white-space:nowrap}.ff thead th{position:sticky;top:0;background:#fff}.ff .yes{color:#3e6b2c;font-weight:600}.ff .no{color:var(--scarlet);font-weight:600}.ff .no s{text-decoration-thickness:1.5px}td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}
+table{width:100%;border-collapse:collapse}.ffi{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.ffi:last-child{border-bottom:0}.ffi .w{font-size:19px;display:block;margin-bottom:2px}.ffi .ex{margin:2px 0 4px;color:var(--muted)}.ff .yes{color:#3e6b2c;font-weight:600}.ff .no{color:var(--scarlet);font-weight:600}.ff .no s{text-decoration-thickness:1.5px}td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}
 td:first-child{color:var(--muted);width:42%}tr.hl td:last-child{color:var(--scarlet);font-weight:600}
 .ex{margin:0 0 12px}.ex:last-child{margin:0}.ex .fr{font-weight:600}.ex .en{color:var(--muted)}
 .cta{display:block;text-align:center;background:var(--scarlet);color:var(--on);text-decoration:none;font-weight:700;padding:15px 18px;border-radius:16px;margin:28px 0 8px}
@@ -392,7 +392,7 @@ function falseFriendsPage() {
 <h1>French false friends: ${n} words that don’t mean what you think</h1>
 <p class="lead"><b>In short:</b> faux amis look like English words but mean something else. <i>Actuellement</i> means currently, not actually. <i>Une librairie</i> is a bookshop, not a library. <i>Rester</i> means to stay, not to rest.</p>
 <p>Below, each word has its real meaning, the English word it is often confused with and how to say that word in French, with a short example.</p>
-<div class="card"><table class="ff"><thead><tr><th>French</th><th class="yes">✓ Really means</th><th class="no">✗ Not</th></tr></thead><tbody>${FALSE_FRIENDS.map((f) => `<tr><td><b>${esc(f.fr)}</b></td><td><span class="yes">✓ ${esc(f.means)}</span><br /><span class="small">${esc(f.ex)} <i>${esc(f.exEn)}</i></span></td><td><span class="no">✗ <s>${esc(f.not)}</s></span><br /><span class="small">that’s ${esc(f.notFr)}</span></td></tr>`).join("")}</tbody></table></div>
+<div class="card ff">${FALSE_FRIENDS.map((f) => `<div class="ffi"><b class="w">${esc(f.fr)}</b><div class="yes">✓ ${esc(f.means)}</div><div class="small ex">${esc(f.ex)} <i>${esc(f.exEn)}</i></div><div class="no">✗ not <s>${esc(f.not)}</s> <span class="small">(that’s ${esc(f.notFr)})</span></div></div>`).join("")}</div>
 <h2>Practice them</h2>
 <p>Reading the list helps, recognising the words without thinking takes practice. In the French Lion app, a quick quiz shows you a word and three meanings: the real one, the English trap and one more. Endless and free.</p>
 <section class="faq"><h2 class="xlabel">Common questions</h2>${faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("")}</section>
