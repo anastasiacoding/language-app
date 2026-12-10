@@ -6,6 +6,8 @@ import { similar, tokenize } from "../lib/score";
 import { spellNumbers } from "../lib/numbers";
 
 // Short words that say nothing about the meaning on their own.
+/** Singular form, so "countries" matches "country" and "words" matches "word". */
+const stem = (t: string) => (t.length > 3 ? t.replace(/ies$/, "y").replace(/(ss|sh|ch|x)es$/, "$1").replace(/([^s])s$/, "$1") : t);
 const FILLER = new Set(["to", "a", "an", "the", "of", "in", "on", "at", "or", "is", "it", "by", "for", "and", "one", "s"]);
 import { ipa } from "../lib/ipa";
 import { Header, Icon, Pron, Spinner, Wave, useMeaning } from "../components/ui";
@@ -137,7 +139,7 @@ export default function Review() {
       answer = spellNumbers(answer, "en");
       // Short meanings count too ("us", "we", "my"), but only as an exact match, and never filler words.
       const ref = tokenize(spellNumbers(meaning + " " + w.translation, "en")).filter((r) => !FILLER.has(r));
-      ok = ref.length > 0 && tokenize(answer).some((t) => !FILLER.has(t) && ref.some((r) => (r.length > 2 ? similar(t, r, 0.75) : t === r)));
+      ok = ref.length > 0 && tokenize(answer).some((t) => !FILLER.has(t) && ref.some((r) => (r.length > 2 ? similar(t, r, 0.75) || stem(t) === stem(r) : t === r)));
       if (ok) setMeant((n) => n + 1);
       track("review_word", "review/mean", ok ? "right" : "wrong");
       // Remembering the meaning is what makes a word "learned".

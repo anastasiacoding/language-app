@@ -70,69 +70,164 @@ async function toPcm16k(blob: Blob): Promise<Float32Array> {
   return out.getChannelData(0);
 }
 
+let trace: string[] = [];
+let t0 = 0;
+const mark = (m: string) => trace.push(`${m} ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+/** What happened during the last recording, for the "didn't catch" message. */
+export const whisperTrace = () => trace.join(" · ");
+
 /**
  * Records with the microphone and transcribes with Whisper when stopped. Same shape as startRecognition:
  * stop() resolves with the text. onLevel reports the input volume (0–1) so the screen can show it hears you.
+ *
+ * iPhone can hand the page a dead microphone (every sample exactly zero, or a "muted" track), for example
+ * after the page has spoken a word aloud. A real microphone always picks up a little noise, so a perfectly
+ * flat signal for 1.5 s means it is dead: we drop it and open the microphone again (up to 3 times).
  */
 export function startWhisperRecording(lang: "en" | "fr", onLevel: (level: number) => void, onError: (msg: string) => void, onTranscribing?: () => void): Recorder {
+  trace = [];
+  t0 = Date.now();
+  const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+  // created right in the tap, so iPhone lets it run
+  const ctx: AudioContext = new Ctx();
+  ctx.resume?.().catch(() => undefined);
+  try {
+    if (window.speechSynthesis?.speaking || window.speechSynthesis?.pending) {
+      window.speechSynthesis.cancel();
+      mark("voice off");
+    }
+  } catch {
+    /* no speech synthesis */
+  }
+  const an = ctx.createAnalyser();
+  an.fftSize = 512;
+  const data = new Uint8Array(an.fftSize);
+
   let stream: MediaStream | null = null;
   let rec: MediaRecorder | null = null;
-  let ctx: AudioContext | null = null;
+  let src: MediaStreamAudioSourceNode | null = null;
   let raf = 0;
   let aborted = false;
+  let tries = 0;
+  let reopening: Promise<void> | null = null;
+  let flatSince = Date.now();
+  let heard = false;
+  let ran = false;
+  let peak = 0;
   const chunks: Blob[] = [];
-  let started: Promise<void>;
 
-  const cleanup = () => {
-    cancelAnimationFrame(raf);
+  const release = () => {
+    try {
+      if (rec && rec.state !== "inactive") rec.stop();
+    } catch {
+      /* already stopped */
+    }
     stream?.getTracks().forEach((t) => t.stop());
-    ctx?.close?.();
+    try {
+      src?.disconnect();
+    } catch {
+      /* not connected */
+    }
   };
 
-  started = (async () => {
+  const open = async () => {
+    tries++;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      // no voice processing: iPhone's echo cancelling can gate quiet moments to pure zeros
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
     } catch {
       onError("Microphone access was blocked. Allow it for this site in your browser settings, then try again.");
       throw new Error("no mic");
     }
-    if (aborted) return cleanup();
-    rec = new MediaRecorder(stream);
-    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    rec.start(1000);
-    // input level for the listening bars
-    const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
-    ctx = new Ctx();
-    const an = ctx!.createAnalyser();
-    an.fftSize = 512;
-    ctx!.createMediaStreamSource(stream).connect(an);
-    const data = new Uint8Array(an.fftSize);
-    const tick = () => {
+    if (aborted) return release();
+    const track = stream.getAudioTracks()[0];
+    mark(`mic${tries}${track?.muted ? " muted" : ""}`);
+    track?.addEventListener("mute", () => {
+      if (stream?.getAudioTracks()[0] !== track) return;
+      mark("mute");
+      reopen();
+    });
+    chunks.length = 0; // nothing useful came from the previous (dead) microphone
+    const r = new MediaRecorder(stream);
+    r.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    r.start(1000);
+    rec = r;
+    src = ctx.createMediaStreamSource(stream);
+    src.connect(an);
+    flatSince = Date.now();
+    if (track?.muted) reopen();
+  };
+
+  const reopen = () => {
+    if (reopening || aborted || heard || tries >= 3) return;
+    mark("reopen");
+    release();
+    reopening = new Promise((r) => setTimeout(r, 300))
+      .then(open)
+      .catch(() => undefined)
+      .finally(() => (reopening = null));
+  };
+
+  const started = open();
+  started.catch(() => undefined);
+
+  const tick = () => {
+    if (ctx.state === "running") {
+      ran = true;
       an.getByteTimeDomainData(data);
       let sum = 0;
-      for (const v of data) sum += (v - 128) * (v - 128);
-      onLevel(Math.min(1, Math.sqrt(sum / data.length) / 40));
-      raf = requestAnimationFrame(tick);
-    };
-    tick();
-  })();
+      let flat = true;
+      for (const v of data) {
+        if (v !== 128) flat = false;
+        sum += (v - 128) * (v - 128);
+      }
+      const level = Math.min(1, Math.sqrt(sum / data.length) / 40);
+      peak = Math.max(peak, level);
+      if (level > 0.08) heard = true;
+      if (!flat || !rec) flatSince = Date.now();
+      else if (Date.now() - flatSince > 1500) reopen();
+      onLevel(level);
+    } else ctx.resume?.().catch(() => undefined);
+    raf = requestAnimationFrame(tick);
+  };
+  tick();
+
+  const cleanup = () => {
+    cancelAnimationFrame(raf);
+    release();
+    ctx.close?.().catch(() => undefined);
+  };
 
   return {
     stop: async () => {
       try {
         await started;
       } catch {
+        cleanup();
         return "";
       }
-      if (!rec) return "";
-      const done = new Promise<void>((r) => (rec!.onstop = () => r()));
-      rec.stop();
-      await done;
+      if (reopening) await reopening;
+      mark(`stop peak ${peak.toFixed(2)}${ran ? "" : " meter off"}`);
+      const r = rec;
+      if (!r) {
+        cleanup();
+        return "";
+      }
+      if (r.state !== "inactive") {
+        const done = new Promise<void>((res) => (r.onstop = () => res()));
+        r.stop();
+        await done;
+      }
       cleanup();
-      if (aborted || !chunks.length) return "";
+      const bytes = chunks.reduce((a, c) => a + c.size, 0);
+      mark(`${Math.round(bytes / 1024)} KB`);
+      if (aborted || !bytes) return "";
+      // the meter worked and never moved: the phone gave us silence, Whisper would only invent words
+      if (ran && peak < 0.01) return "";
       onTranscribing?.();
       try {
-        const audio = await toPcm16k(new Blob(chunks, { type: rec.mimeType || "audio/mp4" }));
+        const audio = await toPcm16k(new Blob(chunks, { type: r.mimeType || "audio/mp4" }));
+        mark(`${(audio.length / 16000).toFixed(1)}s audio`);
         const asr = await loadWhisper();
         const out = await asr(audio, {
           language: lang === "fr" ? "french" : "english",
@@ -140,19 +235,17 @@ export function startWhisperRecording(lang: "en" | "fr", onLevel: (level: number
           chunk_length_s: 30,
           stride_length_s: 5,
         });
-        return String(Array.isArray(out) ? out.map((o: any) => o.text).join(" ") : out.text ?? "").trim();
+        const text = String(Array.isArray(out) ? out.map((o: any) => o.text).join(" ") : out.text ?? "").trim();
+        mark(`${text.length} chars`);
+        return text;
       } catch (e) {
-        onError("Couldn’t understand the recording. Try again, or type your answer.");
+        mark("error " + String((e as Error)?.message ?? e).slice(0, 40));
+        onError(`Couldn’t understand the recording. Try again, or type your answer. (Mic log: ${whisperTrace()})`);
         return "";
       }
     },
     abort: () => {
       aborted = true;
-      try {
-        rec?.state === "recording" && rec.stop();
-      } catch {
-        /* already stopped */
-      }
       cleanup();
     },
   };

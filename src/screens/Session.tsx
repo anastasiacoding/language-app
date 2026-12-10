@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase, latestConsents, setConsent, saveWords, type TextRow } from "../lib/supabase";
-import { startWhisperRecording, whisperReady, loadWhisper } from "../lib/whisper";
+import { startWhisperRecording, whisperReady, loadWhisper, whisperTrace } from "../lib/whisper";
 import { speechTrace, silentInput, silentMessage, speechSupported, startRecognition, isIOS, speakCue, type Recorder } from "../lib/speech";
 import { scoreReading, scoreRetelling, scoreTranslation, splitPassages, tokenize, retellKeywords, type RetellResult } from "../lib/score";
 import { checkGrammar } from "../lib/books";
@@ -277,7 +277,7 @@ export default function Session() {
     if (!said.trim()) {
       const t = speechTrace();
       track("mic_empty", "session", t);
-      if (useWhisper) return setErr("We didn’t catch any words. Tap the microphone and speak a little louder, or type your answer.");
+      if (useWhisper) return setErr(`We didn’t catch any words. Tap the microphone and speak a little louder, or type your answer. (Mic log: ${whisperTrace()})`);
       if (silentInput()) return setErr(`${silentMessage()} (Mic log: ${speechTrace()})`);
       setErr(`We didn’t hear anything. Tap the microphone and speak a little closer to the phone. (Mic log: ${t})`);
       return;
