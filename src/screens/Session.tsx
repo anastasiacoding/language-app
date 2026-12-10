@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase, latestConsents, setConsent, saveWords, type TextRow } from "../lib/supabase";
-import { speechTrace, silentInput, silentMessage, speechSupported, startRecognition, isIOS, type Recorder } from "../lib/speech";
+import { speechTrace, silentInput, silentMessage, speechSupported, startRecognition, isIOS, speakCue, type Recorder } from "../lib/speech";
 import { scoreReading, scoreRetelling, scoreTranslation, splitPassages, tokenize, retellKeywords, type RetellResult } from "../lib/score";
 import { checkGrammar } from "../lib/books";
 import { translateFrEn, translateLong } from "../lib/translate";
@@ -41,9 +41,20 @@ export function MicWarning({ stall, tries, onResume, onType }: { stall: Stall; t
   );
 }
 
-function MicDock({ recording, onToggle, hint, onRestart, warning, signal }: { recording: boolean; onToggle: () => void; hint: string; onRestart?: () => void; warning?: ReactNode; signal?: string }) {
+function MicDock({ recording, onToggle, hint, onRestart, warning, signal, count }: { recording: boolean; onToggle: () => void; hint: string; onRestart?: () => void; warning?: ReactNode; signal?: string; count?: number | null }) {
+  if (count != null)
+    return (
+      <div className="micdock">
+        <p className="turn" aria-live="polite">Get ready… {count}</p>
+        <button className="mic" disabled aria-label="Starting">
+          <span style={{ fontSize: 34, fontWeight: 700, color: "#FFF3E6" }}>{count}</span>
+        </button>
+        <span className="small muted center">Start speaking when the microphone turns red</span>
+      </div>
+    );
   return (
     <div className="micdock">
+      {recording && isIOS() && <p className="turn go" aria-live="polite">🎙 Speak now</p>}
       {recording && warning}
       {recording && <Wave signal={signal} />}
       {recording && onRestart && (
@@ -179,7 +190,8 @@ export default function Session() {
    * recording step starts on a freshly loaded page: save where we are, reload, and pick up from there.
    */
   const keepNext = useRef(false);
-  const micUsed = useRef(false); // a recording already ran on this page
+  const micUsed = useRef(false);
+  const [count, setCount] = useState<number | null>(null); // a recording already ran on this page
   const fresh = (patch: Partial<FreshState>): boolean => {
     if (!isIOS() || !text) return false;
     recRef.current?.abort();
@@ -283,6 +295,20 @@ export default function Session() {
     }
     if (micUsed.current && fresh({ kept: keepNext.current ? kept.current : "" })) return;
     micUsed.current = true;
+    if (isIOS()) {
+      // iPhone: count down out loud, then listen (the spoken cue wakes the microphone up for a new recording).
+      if (count !== null) return;
+      setCount(3);
+      const t1 = setTimeout(() => setCount(2), 700);
+      const t2 = setTimeout(() => setCount(1), 1400);
+      speakCue("three, two, one", "en-US").then(() => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+        setCount(null);
+        startRec(lang, onDone, autoDone);
+      });
+      return;
+    }
     startRec(lang, onDone, autoDone);
   };
 
@@ -482,7 +508,7 @@ export default function Session() {
             </>
           )}
           {err && <p className="err">{err}</p>}
-          {!reading && supported && <MicDock recording={recording} signal={heard + " " + interim} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("fr-FR", finishReading, readToEnd)} />} onRestart={() => restart("fr-FR", finishReading, readToEnd)} onToggle={() => toggle("fr-FR", finishReading, readToEnd)} hint={recording ? `${timer} · stops by itself at the end, or tap` : "Tap and read the passage aloud"} />}
+          {!reading && supported && <MicDock count={count} recording={recording} signal={heard + " " + interim} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("fr-FR", finishReading, readToEnd)} />} onRestart={() => restart("fr-FR", finishReading, readToEnd)} onToggle={() => toggle("fr-FR", finishReading, readToEnd)} hint={recording ? `${timer} · stops by itself at the end, or tap` : "Tap and read the passage aloud"} />}
         </>
       )}
 
@@ -524,7 +550,7 @@ export default function Session() {
             </>
           )}
           {err && <p className="err">{err}</p>}
-          {!translation && supported && !typing && <MicDock recording={recording} signal={heard + " " + interim} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("en-US", finishTranslation)} onType={() => { recRef.current?.abort(); recRef.current = null; setRecording(false); setStall(""); setTyped([heard, interim].join(" ").trim()); setTyping(true); }} />} onRestart={() => restart("en-US", finishTranslation)} onToggle={() => toggle("en-US", finishTranslation)} hint={recording ? `${timer} · tap to finish` : "Say your translation in English"} />}
+          {!translation && supported && !typing && <MicDock count={count} recording={recording} signal={heard + " " + interim} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("en-US", finishTranslation)} onType={() => { recRef.current?.abort(); recRef.current = null; setRecording(false); setStall(""); setTyped([heard, interim].join(" ").trim()); setTyping(true); }} />} onRestart={() => restart("en-US", finishTranslation)} onToggle={() => toggle("en-US", finishTranslation)} hint={recording ? `${timer} · tap to finish` : "Say your translation in English"} />}
         </>
       )}
 
@@ -579,7 +605,7 @@ export default function Session() {
             </>
           )}
           {err && <p className="err">{err}</p>}
-          {!retell && supported && !typing && <MicDock recording={recording} signal={heard + " " + interim} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("fr-FR", finishRetell)} onType={() => { recRef.current?.abort(); recRef.current = null; setRecording(false); setStall(""); setTyped([heard, interim].join(" ").trim()); setTyping(true); }} />} onRestart={() => restart("fr-FR", finishRetell)} onToggle={() => toggle("fr-FR", finishRetell)} hint={recording ? `${timer} · tap to finish` : "Retell it in French"} />}
+          {!retell && supported && !typing && <MicDock count={count} recording={recording} signal={heard + " " + interim} warning={<MicWarning stall={stall} tries={tries} onResume={() => resume("fr-FR", finishRetell)} onType={() => { recRef.current?.abort(); recRef.current = null; setRecording(false); setStall(""); setTyped([heard, interim].join(" ").trim()); setTyping(true); }} />} onRestart={() => restart("fr-FR", finishRetell)} onToggle={() => toggle("fr-FR", finishRetell)} hint={recording ? `${timer} · tap to finish` : "Retell it in French"} />}
         </>
       )}
 

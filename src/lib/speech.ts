@@ -432,3 +432,30 @@ export function listenOnce(
     done,
   };
 }
+
+/**
+ * iPhone: say a short cue out loud and resolve ~0.4 s after it ends. A spoken cue before a new recognizer
+ * is the one thing that kept later recordings working on iOS 27 (word practice).
+ */
+export function speakCue(text: string, lang: string): Promise<void> {
+  return new Promise((resolve) => {
+    const synth = (window as any).speechSynthesis as SpeechSynthesis | undefined;
+    if (!synth) return resolve();
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      mark("cue end");
+      setTimeout(resolve, 400);
+    };
+    try { synth.cancel(); } catch { /* nothing to cancel */ }
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang;
+    u.rate = 1;
+    u.onstart = () => mark("cue");
+    u.onend = finish;
+    u.onerror = finish;
+    synth.speak(u);
+    setTimeout(finish, 3500); // the phone never reported the end
+  });
+}
