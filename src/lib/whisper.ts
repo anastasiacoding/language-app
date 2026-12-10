@@ -261,6 +261,12 @@ export function startWhisperRecording(lang: "en" | "fr", onLevel: (level: number
         });
         const text = String(Array.isArray(out) ? out.map((o: any) => o.text).join(" ") : out.text ?? "").trim();
         mark(`${text.length} chars`);
+        // on silence or hiss Whisper invents a word over and over ("Hello. Hello. Hello…"): that is not speech
+        const words = text.toLowerCase().match(/[\p{L}']+/gu) ?? [];
+        if (words.length >= 6 && new Set(words).size / words.length < 0.3) {
+          mark("repeats, dropped");
+          return "";
+        }
         return text;
       } catch (e) {
         mark("error " + String((e as Error)?.message ?? e).slice(0, 40));
