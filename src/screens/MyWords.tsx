@@ -8,6 +8,7 @@ type Filter = "all" | "pronunciation" | "meaning";
 export default function MyWords() {
   const [words, setWords] = useState<WordRow[] | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
+  const [confirmAll, setConfirmAll] = useState(false);
   const nav = useNavigate();
 
   useEffect(() => {
@@ -17,6 +18,12 @@ export default function MyWords() {
   const remove = async (id: string) => {
     setWords((w) => w!.filter((x) => x.id !== id));
     await supabase.from("words").delete().eq("id", id);
+  };
+
+  const removeAll = async (ids: string[]) => {
+    setConfirmAll(false);
+    setWords((w) => w!.filter((x) => !ids.includes(x.id)));
+    for (let k = 0; k < ids.length; k += 100) await supabase.from("words").delete().in("id", ids.slice(k, k + 100));
   };
 
   if (!words) return <div className="screen" style={{ alignItems: "center", paddingTop: 80 }}><Spinner /></div>;
@@ -50,7 +57,25 @@ export default function MyWords() {
         <p className="empty small">Words you mispronounce or don’t know in a reading session will appear here.</p>
       ) : (
         <>
-          <span className="label">To review · {due.length}</span>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
+            <span className="label">To review · {due.length}</span>
+            {list.length > 0 && !confirmAll && (
+              <button className="link xs muted" style={{ background: "none", border: 0, padding: 0, cursor: "pointer", textDecoration: "underline" }} onClick={() => setConfirmAll(true)}>
+                Delete all {list.length}
+              </button>
+            )}
+          </div>
+          {confirmAll && (
+            <div className="card flat" style={{ gap: 10 }} role="alertdialog" aria-label="Delete all words">
+              <span className="small">
+                Delete {filter === "all" ? "all" : `all ${filter === "pronunciation" ? "sound" : "meaning"}`} {list.length} words from your list? This can’t be undone.
+              </span>
+              <div className="row" style={{ gap: 10 }}>
+                <button className="btn sm" style={{ color: "var(--scarlet)" }} onClick={() => removeAll(list.map((w) => w.id))}>Delete {list.length}</button>
+                <button className="btn sm" onClick={() => setConfirmAll(false)}>Cancel</button>
+              </div>
+            </div>
+          )}
           <div className="card flat">
             {list.map((w) => (
               <div className="list-row" key={w.id} style={{ cursor: "default" }}>
