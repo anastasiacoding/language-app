@@ -1,11 +1,70 @@
 import { useRef, useState } from "react";
-import { falseFriendQuestion } from "../data/falseFriends";
+import { FALSE_FRIENDS, falseFriendQuestion } from "../data/falseFriends";
 import { recordActivity, GRAMMAR_MIN } from "../lib/activity";
-import { Header, Icon } from "../components/ui";
+import { Header, Icon, Seg } from "../components/ui";
 import { track } from "../lib/analytics";
 
-/** Endless quiz: a French false friend and three meanings (the real one, the English trap, another word's meaning). */
+type Tab = "list" | "practice";
+
+/** False friends: the full list to read (same as the open page), and an endless quiz. */
 export default function FalseFriends() {
+  const [tab, setTab] = useState<Tab>(() => {
+    try {
+      return (localStorage.getItem("ffTab") as Tab) || "list";
+    } catch {
+      return "list";
+    }
+  });
+  const pick = (t: Tab) => {
+    setTab(t);
+    try {
+      localStorage.setItem("ffTab", t);
+    } catch {
+      /* private mode */
+    }
+  };
+  return (
+    <div className="screen">
+      <Header title="False friends" />
+      <Seg items={[{ id: "list", label: `List · ${FALSE_FRIENDS.length}` }, { id: "practice", label: "Practice" }]} value={tab} onChange={pick} />
+      {tab === "list" ? <List /> : <Quiz />}
+    </div>
+  );
+}
+
+/** Every false friend: the real meaning in green, the English trap in red, an example. */
+function List() {
+  const [q, setQ] = useState("");
+  const query = q.trim().toLowerCase();
+  const list = FALSE_FRIENDS.filter((f) => !query || (f.fr + " " + f.means + " " + f.not + " " + f.notFr).toLowerCase().includes(query));
+  return (
+    <>
+      <p className="small muted">French words that look like English ones but mean something else. Green is what the word means, red is the trap.</p>
+      <label className="card row" style={{ padding: "12px 14px", gap: 10, flexDirection: "row" }}>
+        <Icon name="search" size={20} color="#6B5850" />
+        <input className="grow" style={{ border: 0, outline: 0, background: "none", fontSize: 16 }} placeholder="Search a word" value={q} onChange={(e) => setQ(e.target.value)} />
+      </label>
+      {list.length === 0 && <p className="empty small">No word matches.</p>}
+      {list.length > 0 && (
+        <div className="card flat">
+          {list.map((f) => (
+            <div key={f.fr} className="list-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 4, overflowWrap: "anywhere" }}>
+              <div className="t" lang="fr">{f.fr}</div>
+              <div className="small" style={{ color: "var(--green)", fontWeight: 600 }}>✓ {f.means}</div>
+              <div className="small" style={{ color: "var(--scarlet)", fontWeight: 600 }}>
+                ✗ not <s>{f.not}</s> <span style={{ fontWeight: 400 }}>(that’s <i lang="fr">{f.notFr}</i>)</span>
+              </div>
+              <div className="xs muted"><i lang="fr">{f.ex}</i> {f.exEn}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Endless quiz: a French false friend and three meanings (the real one, the English trap, another word's meaning). */
+function Quiz() {
   const [q, setQ] = useState(() => falseFriendQuestion());
   const [chosen, setChosen] = useState<string | null>(null);
   const [count, setCount] = useState(1);
@@ -31,8 +90,7 @@ export default function FalseFriends() {
 
   const ok = chosen === item.means;
   return (
-    <div className="screen">
-      <Header title="False friends" />
+    <>
       <div className="row wrap" style={{ gap: 6 }}>
         <span className="chip">Looks like English, isn’t</span>
         <span className="xs muted">word {count}{count > 1 ? ` · ${right} right` : ""}</span>
@@ -63,6 +121,6 @@ export default function FalseFriends() {
         </div>
       )}
       {chosen && <button className="btn primary" onClick={next}>Next</button>}
-    </div>
+    </>
   );
 }

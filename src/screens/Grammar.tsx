@@ -49,7 +49,7 @@ export default function Grammar() {
           <div className="list-row" onClick={() => nav("/false-friends")} role="button">
             <div className="grow">
               <div className="t">False friends</div>
-              <div className="s">Actuellement, librairie, rester… words that look like English but aren’t</div>
+              <div className="s">The list of 42 words that look like English but aren’t, and a quiz</div>
             </div>
             <Icon name="chev" size={18} color="#6B5850" />
           </div>
