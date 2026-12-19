@@ -70,6 +70,8 @@ type FreshState = {
   kept: string;
   at: number;
   tap?: boolean; // reloaded because the microphone was tapped: it's ready now
+  err?: string; // message on screen before the reload
+  scroll?: number; // where the page was scrolled to
 };
 function takeFresh(id?: string): FreshState | null {
   try {
@@ -142,6 +144,8 @@ export default function Session() {
         setUnknown(new Set(saved.unknown));
         startedAt.current = saved.startedAt;
         if (saved.tap) setReady(true);
+        if (saved.err) setErr(saved.err);
+        if (saved.scroll) setTimeout(() => window.scrollTo(0, saved.scroll!), 80);
         if (saved.kept) {
           kept.current = saved.kept;
           setHeard(saved.kept);
@@ -177,6 +181,7 @@ export default function Session() {
   const chunkTokens = useMemo(() => chunks.map((c) => tokenize(c).length), [chunks]);
   const suggested = useMemo(() => retellKeywords(passage), [passage]);
 
+  const finishing = useRef(false);
   const keepNext = useRef(false); // after a reload: carry on from the words kept before it
 
   /**
@@ -208,6 +213,19 @@ export default function Session() {
     return true;
   };
 
+  /**
+   * iPhone: as soon as a recording is over and its result (or message) is on screen, reload the page quietly
+   * with everything kept. So the page is always fresh before the next tap, and every tap on the microphone works.
+   */
+  useEffect(() => {
+    if (!needsFreshPage() || recording || busy || finishing.current || !text) return;
+    const t = setTimeout(() => {
+      if (!needsFreshPage() || recRef.current || finishing.current) return;
+      fresh({ err, scroll: window.scrollY });
+    }, 400);
+    return () => clearTimeout(t);
+  });
+
   const resetCapture = () => {
     kept.current = "";
     setTries(0);
@@ -218,7 +236,6 @@ export default function Session() {
     setElapsed(0);
   };
 
-  const finishing = useRef(false);
   const stopAndFinish = async (onDone: (said: string) => void, ended?: string) => {
     if (finishing.current) return;
     finishing.current = true;

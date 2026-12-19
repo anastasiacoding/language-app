@@ -28,7 +28,8 @@ async function soundsSame(word: string, said: string): Promise<boolean> {
 
 type Step = "say" | "mean";
 const FRESH_KEY = "fl-fresh-review";
-function takeFresh(): { queue: WordRow[]; i: number; step: Step; said: number; meant: number; tap?: boolean } | null {
+type Saved = { queue: WordRow[]; i: number; step: Step; said: number; meant: number; tap?: boolean; outcome?: Outcome; heard?: string; micErr?: string; typing?: boolean; trace?: string; scroll?: number };
+function takeFresh(): Saved | null {
   try {
     const raw = sessionStorage.getItem(FRESH_KEY);
     sessionStorage.removeItem(FRESH_KEY);
@@ -76,6 +77,12 @@ export default function Review() {
       setSaid(saved.said);
       setMeant(saved.meant);
       if (saved.tap) setReady(true);
+      if (saved.outcome) setOutcome(saved.outcome);
+      if (saved.heard) setHeard(saved.heard);
+      if (saved.micErr) setMicErr(saved.micErr);
+      if (saved.typing) setTyping(true);
+      if (saved.trace) setTrace(saved.trace);
+      if (saved.scroll) setTimeout(() => window.scrollTo(0, saved.scroll!), 80);
     } else
       supabase.from("words").select("*").eq("learned", false).order("correct_streak").limit(15).then(({ data }) => setQueue((data ?? []).sort(() => Math.random() - 0.5)));
     return () => {
@@ -95,6 +102,26 @@ export default function Review() {
     return () => clearInterval(t);
   }, [listening, phase]);
   const heardRef = useRef("");
+  const checking = useRef(false);
+
+  /**
+   * iPhone: as soon as an answer is checked (or a message is shown), reload the page quietly with everything
+   * kept, so the next tap on the microphone is always on a fresh page and always works.
+   */
+  useEffect(() => {
+    if (!needsFreshPage() || listening || checking.current || !queue || (!outcome && !micErr)) return;
+    const t = setTimeout(() => {
+      if (!needsFreshPage() || rec.current || checking.current) return;
+      const st: Saved = { queue, i, step, said, meant, outcome, heard, micErr, typing, trace, scroll: window.scrollY };
+      try {
+        sessionStorage.setItem(FRESH_KEY, JSON.stringify({ ...st, at: Date.now() }));
+      } catch {
+        return;
+      }
+      location.reload();
+    }, 400);
+    return () => clearTimeout(t);
+  });
   const finishRef = useRef<(ended?: string) => Promise<void>>(async () => undefined);
 
   const meaning = useMeaning(queue?.[i]?.word, queue?.[i]?.translation ?? "");
@@ -132,6 +159,7 @@ export default function Review() {
 
   const check = async (answer: string) => {
     if (!w) return;
+    checking.current = true;
     let ok: boolean;
     if (step === "say") {
       answer = spellNumbers(answer, "fr");
@@ -151,6 +179,7 @@ export default function Review() {
       const streak = ok ? w.correct_streak + 1 : 0;
       await supabase.from("words").update({ reviews: w.reviews + 1, correct_streak: streak, learned: streak >= 3 }).eq("id", w.id);
     }
+    checking.current = false;
     setOutcome({ ok });
   };
 
