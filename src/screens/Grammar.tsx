@@ -46,6 +46,20 @@ export default function Grammar() {
       />
       {!query && tab !== "fav" && (
         <div className="card flat">
+          <div className="list-row" onClick={() => nav("/fix")} role="button">
+            <div className="grow">
+              <div className="t">Fix the mistakes</div>
+              <div className="s">Sentences from your books with one mistake: gender, articles, verbs, agreement</div>
+            </div>
+            <Icon name="chev" size={18} color="#6B5850" />
+          </div>
+          <div className="list-row" onClick={() => nav("/practice/all")} role="button">
+            <div className="grow">
+              <div className="t">Practice all rules</div>
+              <div className="s">Mixed exercises from all {RULES.length} rules, one after another</div>
+            </div>
+            <Icon name="chev" size={18} color="#6B5850" />
+          </div>
           <div className="list-row" onClick={() => nav("/false-friends")} role="button">
             <div className="grow">
               <div className="t">False friends</div>

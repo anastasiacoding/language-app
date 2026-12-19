@@ -18,6 +18,7 @@ const Grammar = lazy(() => import("./screens/Grammar"));
 const Rule = lazy(() => import("./screens/Rule"));
 const Practice = lazy(() => import("./screens/Practice"));
 const FalseFriends = lazy(() => import("./screens/FalseFriends"));
+const FixMistakes = lazy(() => import("./screens/FixMistakes"));
 const Reference = lazy(() => import("./screens/Reference"));
 const Conjugation = lazy(() => import("./screens/Conjugation"));
 const Irregular = lazy(() => import("./screens/Irregular"));
@@ -119,6 +120,7 @@ export default function App() {
         <Route path="/grammar/:id" element={<Rule />} />
         <Route path="/practice/:id" element={<Practice />} />
         <Route path="/false-friends" element={<FalseFriends />} />
+        <Route path="/fix" element={<FixMistakes />} />
         <Route path="/reference" element={<Reference />} />
         <Route path="/reference/verb/:verb" element={<Conjugation />} />
         <Route path="/reference/irregular" element={<Irregular />} />

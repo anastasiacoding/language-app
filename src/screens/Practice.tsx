@@ -1,21 +1,34 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { RULE_MAP } from "../data/rules";
-import { nextItem, loadWords, type Item } from "../lib/practice";
+import { useNavigate } from "react-router-dom";
+import { RULE_MAP, RULES } from "../data/rules";
+import { nextItem, loadWords, hasGenerator, type Item } from "../lib/practice";
+
+/** "all": a different rule for every example. */
+const MIXABLE = RULES.filter((r) => hasGenerator(r.id)).map((r) => r.id);
+const pickRule = (id: string, prev?: string) => {
+  if (id !== "all") return id;
+  let r = MIXABLE[Math.floor(Math.random() * MIXABLE.length)];
+  if (r === prev) r = MIXABLE[Math.floor(Math.random() * MIXABLE.length)];
+  return r;
+};
 import { recordActivity, GRAMMAR_MIN } from "../lib/activity";
 import { Header, Icon } from "../components/ui";
 import { track } from "../lib/analytics";
 
 export default function Practice() {
   const { id } = useParams();
-  const rule = RULE_MAP.get(id!);
-  const [item, setItem] = useState<Item>(() => nextItem(id!));
+  const nav = useNavigate();
+  const all = id === "all";
+  const [ruleId, setRuleId] = useState(() => pickRule(id!));
+  const rule = RULE_MAP.get(ruleId);
+  const [item, setItem] = useState<Item>(() => nextItem(ruleId));
   const [chosen, setChosen] = useState<string | null>(null);
   const [count, setCount] = useState(1);
 
   useEffect(() => {
     // switch to the large word list as soon as it's loaded
-    loadWords().then(() => setItem((cur) => (chosen ? cur : nextItem(id!))));
+    loadWords().then(() => setItem((cur) => (chosen ? cur : nextItem(ruleId))));
   }, [id]);
 
   const answered = useRef(0);
@@ -23,12 +36,14 @@ export default function Practice() {
     if (chosen) return;
     setChosen(o);
     answered.current++;
-    track("grammar_answer", `practice/${id}`, o === item.answer ? "right" : "wrong");
+    track("grammar_answer", `practice/${ruleId}`, o === item.answer ? "right" : "wrong");
     if (answered.current === GRAMMAR_MIN) recordActivity("grammar");
   };
 
   const next = () => {
-    setItem(nextItem(id!, item));
+    const r = pickRule(id!, ruleId);
+    setRuleId(r);
+    setItem(nextItem(r, r === ruleId ? item : undefined));
     setChosen(null);
     setCount((c) => c + 1);
   };
@@ -40,9 +55,13 @@ export default function Practice() {
   const long = item.options.some((o) => o.length > (item.options.length === 6 ? 7 : 16));
   return (
     <div className="screen">
-      <Header title="Practice" />
+      <Header title={all ? "Practice all rules" : "Practice"} />
       <div className="row wrap" style={{ gap: 6 }}>
-        <span className="chip">{rule.title}</span>
+        {all ? (
+          <button className="chip" style={{ border: 0, cursor: "pointer" }} onClick={() => nav(`/grammar/${rule.id}`)}>{rule.title} ›</button>
+        ) : (
+          <span className="chip">{rule.title}</span>
+        )}
         <span className="xs muted">example {count} · no score, practice as long as you like</span>
       </div>
       <div className="card" style={{ padding: 22 }}>
