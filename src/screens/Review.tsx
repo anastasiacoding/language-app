@@ -28,7 +28,7 @@ async function soundsSame(word: string, said: string): Promise<boolean> {
 
 type Step = "say" | "mean";
 const FRESH_KEY = "fl-fresh-review";
-type Saved = { queue: WordRow[]; i: number; step: Step; said: number; meant: number; tap?: boolean; outcome?: Outcome; heard?: string; micErr?: string; typing?: boolean; trace?: string; scroll?: number };
+type Saved = { queue: WordRow[]; i: number; step: Step; said: number; meant: number; tap?: boolean; outcome?: Outcome; heard?: string; micErr?: string; typing?: boolean; trace?: string; scroll?: number; listenNow?: boolean };
 function takeFresh(): Saved | null {
   try {
     const raw = sessionStorage.getItem(FRESH_KEY);
@@ -83,6 +83,7 @@ export default function Review() {
       if (saved.typing) setTyping(true);
       if (saved.trace) setTrace(saved.trace);
       if (saved.scroll) setTimeout(() => window.scrollTo(0, saved.scroll!), 80);
+      if (saved.listenNow) autoListen.current = true;
     } else
       supabase.from("words").select("*").eq("learned", false).order("correct_streak").limit(15).then(({ data }) => setQueue((data ?? []).sort(() => Math.random() - 0.5)));
     return () => {
@@ -103,6 +104,9 @@ export default function Review() {
   }, [listening, phase]);
   const heardRef = useRef("");
   const checking = useRef(false);
+  const autoListen = useRef(false); // iPhone: the word was just spoken before a reload, now listen
+  const startRef = useRef<(auto?: boolean) => void>(() => undefined);
+  const [tapToSpeak, setTapToSpeak] = useState(false); // iPhone refused to start listening by itself
 
   /**
    * iPhone: as soon as an answer is checked (or a message is shown), reload the page quietly with everything
@@ -125,6 +129,14 @@ export default function Review() {
   const finishRef = useRef<(ended?: string) => Promise<void>>(async () => undefined);
 
   const meaning = useMeaning(queue?.[i]?.word, queue?.[i]?.translation ?? "");
+
+  // iPhone: the word was spoken just before the reload, now it's your turn
+  useEffect(() => {
+    if (!queue || !autoListen.current) return;
+    autoListen.current = false;
+    const t = setTimeout(() => startRef.current(true), 150);
+    return () => clearTimeout(t);
+  }, [queue]);
 
   if (!queue) return <div className="screen" style={{ alignItems: "center", paddingTop: 80 }}><Spinner /></div>;
   const w = queue[i];
@@ -160,6 +172,14 @@ export default function Review() {
   const check = async (answer: string) => {
     if (!w) return;
     checking.current = true;
+    try {
+      await checkAnswer(answer);
+    } finally {
+      checking.current = false;
+    }
+  };
+  const checkAnswer = async (answer: string) => {
+    if (!w) return;
     let ok: boolean;
     if (step === "say") {
       answer = spellNumbers(answer, "fr");
@@ -179,7 +199,6 @@ export default function Review() {
       const streak = ok ? w.correct_streak + 1 : 0;
       await supabase.from("words").update({ reviews: w.reviews + 1, correct_streak: streak, learned: streak >= 3 }).eq("id", w.id);
     }
-    checking.current = false;
     setOutcome({ ok });
   };
 
@@ -206,18 +225,11 @@ export default function Review() {
   };
   finishRef.current = finish;
 
-  /** Hear the word, then your turn: the recording stops by itself after a short pause, or tap. */
-  const mic = async () => {
-    if (rec.current) return void finish();
-    if (listening) return; // the word is being spoken
-    // iPhone, microphone already used on this page: reload (progress kept), then tap again
-    if (fresh({ i, step, tap: true })) return;
-    setReady(false);
-    resetStep();
-    setListening(true);
-    setPhase("cue");
-    await say(w.word);
+  /** Your turn: listen until a short pause (or a tap). */
+  const startListening = (auto = false) => {
+    setTapToSpeak(false);
     setPhase("listening");
+    setListening(true);
     startedAt.current = lastChange.current = Date.now();
     rec.current = listen(
       step === "say" ? "fr-FR" : "en-US",
@@ -228,11 +240,39 @@ export default function Review() {
       },
       (t) => void finish(t),
       (msg) => {
-        setMicErr(msg + " You can also type your answer or skip.");
         setListening(false);
         rec.current = null;
+        // started without a tap and iPhone said no: one tap and you speak (the word was already spoken)
+        if (auto) return setTapToSpeak(true);
+        setMicErr(msg + " You can also type your answer or skip.");
       },
     );
+  };
+  startRef.current = startListening;
+
+  /**
+   * Hear the word, then your turn. On iPhone, speaking the word leaves Safari's speech recognition deaf on
+   * that page, so the word is spoken, the page reloads quietly, and listening starts on the fresh page.
+   */
+  const mic = async () => {
+    if (rec.current) return void finish();
+    if (listening) return; // the word is being spoken
+    if (tapToSpeak) return startListening();
+    setReady(false);
+    resetStep();
+    setListening(true);
+    setPhase("cue");
+    await say(w.word);
+    if (isIPhone() && queue) {
+      try {
+        sessionStorage.setItem(FRESH_KEY, JSON.stringify({ queue, i, step, said, meant, typing: false, listenNow: true, scroll: window.scrollY, at: Date.now() }));
+        location.reload();
+        return;
+      } catch {
+        /* no storage: listen on this page */
+      }
+    }
+    startListening();
   };
 
   const advance = () => {
@@ -343,12 +383,13 @@ export default function Review() {
           {quiet && (
             <p className="small center" style={{ color: "var(--scarlet)", margin: 0 }}>
               Nothing is coming through. Tap the button to stop, then try again, type or skip.
+              <span className="xs muted" style={{ display: "block", wordBreak: "break-word" }}>Mic log: {micLog()}</span>
             </p>
           )}
           <button className={"mic" + (listening ? " rec" : "")} onClick={mic} aria-label={listening ? "Stop" : "Speak"}>
             {listening ? <span style={{ width: 26, height: 26, borderRadius: 6, background: "#FFF3E6" }} /> : <Icon name="mic" size={34} color="#FFF3E6" />}
           </button>
-          <span className="small muted">{!listening ? (ready ? "Microphone ready: tap, listen, then speak" : prompt) : phase === "cue" ? "The word first, then you" : "Stops by itself after a pause, or tap"}</span>
+          <span className="small muted">{!listening ? (tapToSpeak ? "Your turn: tap and say it" : ready ? "Microphone ready: tap, listen, then speak" : prompt) : phase === "cue" ? "The word first, then you" : "Stops by itself after a pause, or tap"}</span>
           {!listening && isIPhone() && <span className="xs muted">🔈 Turn the sound on to hear the word before you speak.</span>}
           <div className="row" style={{ gap: 8, justifyContent: "center" }}>
             <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={() => { stopMic(); setTyping(true); setMicErr(""); }}><Icon name="pen" size={16} /> Type instead</button>
