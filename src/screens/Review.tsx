@@ -251,27 +251,18 @@ export default function Review() {
   startRef.current = startListening;
 
   /**
-   * Hear the word, then your turn. On iPhone, speaking the word leaves Safari's speech recognition deaf on
-   * that page, so the word is spoken, the page reloads quietly, and listening starts on the fresh page.
+   * Hear the word, then your turn. On iPhone the word is NOT spoken: once Safari has spoken anything,
+   * its speech recognition stays deaf, even after a reload (tested on iOS 27). So on iPhone: tap and speak.
    */
   const mic = async () => {
     if (rec.current) return void finish();
     if (listening) return; // the word is being spoken
-    if (tapToSpeak) return startListening();
     setReady(false);
     resetStep();
+    if (isIPhone()) return startListening();
     setListening(true);
     setPhase("cue");
     await say(w.word);
-    if (isIPhone() && queue) {
-      try {
-        sessionStorage.setItem(FRESH_KEY, JSON.stringify({ queue, i, step, said, meant, typing: false, listenNow: true, scroll: window.scrollY, at: Date.now() }));
-        location.reload();
-        return;
-      } catch {
-        /* no storage: listen on this page */
-      }
-    }
     startListening();
   };
 
@@ -390,7 +381,7 @@ export default function Review() {
             {listening ? <span style={{ width: 26, height: 26, borderRadius: 6, background: "#FFF3E6" }} /> : <Icon name="mic" size={34} color="#FFF3E6" />}
           </button>
           <span className="small muted">{!listening ? (tapToSpeak ? "Your turn: tap and say it" : ready ? "Microphone ready: tap, listen, then speak" : prompt) : phase === "cue" ? "The word first, then you" : "Stops by itself after a pause, or tap"}</span>
-          {!listening && isIPhone() && <span className="xs muted">🔈 Turn the sound on to hear the word before you speak.</span>}
+          {!listening && !isIPhone() && <span className="xs muted">🔈 Turn the sound on to hear the word before you speak.</span>}
           <div className="row" style={{ gap: 8, justifyContent: "center" }}>
             <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={() => { stopMic(); setTyping(true); setMicErr(""); }}><Icon name="pen" size={16} /> Type instead</button>
             <button className="btn sm" style={{ whiteSpace: "nowrap" }} onClick={skip}>{step === "mean" ? "Show the meaning" : "Skip"}</button>
