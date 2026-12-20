@@ -79,6 +79,7 @@ function page(opts: { path: string; title: string; description: string; body: st
 <meta name="twitter:card" content="summary_large_image" />
 ${opts.jsonld.map((j: any) => `<script type="application/ld+json">${JSON.stringify(j["@type"] === "BreadcrumbList" || j["@type"] === "FAQPage" ? j : { ...j, image: `${SITE}/og-image.png` })}</script>`).join("\n")}
 <style>${CSS}</style>
+<script>(function(){try{if(sessionStorage.getItem("fl_first_touch"))return;var u=new URL(location.href),r="";try{r=document.referrer?new URL(document.referrer).hostname:""}catch(e){}if(r===location.hostname)r="";var h=r.replace(/^www\\./,""),s="(direct)",m="";if(h){s=h;m="referral";[["instagram","instagram","social"],["facebook","facebook","social"],["google.","google","organic"],["bing.","bing","organic"],["yandex","yandex","organic"],["duckduckgo","duckduckgo","organic"],["chatgpt","chatgpt","ai"],["openai","chatgpt","ai"],["perplexity","perplexity","ai"],["claude.ai","claude","ai"],["reddit","reddit","social"]].some(function(x){if(h.indexOf(x[0])>=0){s=x[1];m=x[2];return true}})}var q=u.searchParams;sessionStorage.setItem("fl_first_touch",JSON.stringify({source:q.get("utm_source")||s,medium:q.get("utm_medium")||m,campaign:q.get("utm_campaign")||"",referrer_host:r,landing_path:u.pathname,device:/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)?"mobile":"desktop"}))}catch(e){}})();</script>
 </head>
 <body>
 <main>
