@@ -5,6 +5,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { supabaseLinks } from "../lib/supabase";
 import { Seg } from "../components/ui";
+import { logSignupSource } from "../lib/attribution";
 
 const redirectTo = () => window.location.origin + window.location.pathname;
 const standalone = typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as any).standalone === true);
@@ -59,6 +60,7 @@ export function SignUp() {
     });
     setBusy(false);
     if (error) return setErr(error.message);
+    void logSignupSource();
     if (!data.session) setSent(true);
     else await supabase.auth.setSession(data.session); // email confirmation turned off: sign in right away
   };

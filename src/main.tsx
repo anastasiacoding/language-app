@@ -1,3 +1,4 @@
+import { captureFirstTouch } from "./lib/attribution";
 import { watchForUpdates } from "./lib/update";
 import React from "react";
 import ReactDOM from "react-dom/client";
@@ -10,6 +11,8 @@ import "@fontsource/montserrat/400-italic.css";
 import "./styles.css";
 import App from "./App";
 import { AuthProvider } from "./lib/auth";
+
+captureFirstTouch();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

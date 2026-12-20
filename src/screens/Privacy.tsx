@@ -8,7 +8,7 @@ export default function Privacy() {
   return (
     <div className="screen prose">
       <Header title="Privacy policy" />
-      <p className="xs muted">Last updated: 21 November 2026 · Test version</p>
+      <p className="xs muted">Last updated: 20 December 2026 · Test version</p>
       <p>We collect only what the app needs to help you learn French, we never sell your data, and we show no ads.</p>
 
       <h2>Who we are</h2>
@@ -44,6 +44,9 @@ export default function Privacy() {
 
       <h2>Usage statistics</h2>
       <p>They’re off unless you turn them on, at sign-up or in Profile → Usage statistics. When they’re on, the app loads Google Tag Manager and Google Analytics 4 (Google Ireland Ltd.), which set analytics cookies (_ga) and send the events listed above to Google. Google may process this data in the United States under the EU–US Data Privacy Framework. We keep statistics for 2 months, Google signals and advertising features are turned off, and we use the data only to see which parts of the app help and which need work. Turn them off at any time: the app stops sending data and removes the analytics cookies.</p>
+
+      <h2>How people find French Lion</h2>
+      <p>To learn which links bring new learners, the site remembers, for as long as the browser tab stays open, where your visit started: the label of the link you followed or the site that sent you, the first page you opened and whether you use a phone or a computer. This stays in your browser (session storage) and is deleted when you close the tab. If you create an account, we add one anonymous line with these details and the date to our database. It contains no name, email, account id, IP address or time of day, and it isn’t linked to your account.</p>
 
       <h2>Who processes data for us</h2>
       <ul>
